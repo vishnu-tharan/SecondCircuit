@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 
 public final class UserDtos {
 
-    private static final String PHONE_PATTERN = "(?=(?:\\D*\\d){7,15}\\D*$)[+0-9][0-9() -]{6,24}";
+    static final String PHONE_PATTERN = "(?=(?:\\D*\\d){7,15}\\D*$)[+0-9][0-9() -]{6,24}";
 
     private UserDtos() {
     }

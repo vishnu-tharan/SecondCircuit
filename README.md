@@ -8,6 +8,8 @@ Phase 2 adds public registration, session sign-in and sign-out, a dashboard for 
 
 Phase 3 adds a responsive homepage, device categories, an About page, and a public recycling guide with links to Sri Lanka’s Central Environmental Authority and battery safety guidance. The homepage photo is by [Fotografia Lui Vlad on Pexels](https://www.pexels.com/photo/smartphone-repair-tools-on-a-workbench-31862953/).
 
+Phase 4 lets a regular user submit one recycling center application and track its status. Open **Center application** from the account navigation. Fill in the center details and select at least one accepted device category, one service, and one collection method. The application is saved as **Pending review**.
+
 ## Requirements
 
 - JDK 21. Set `JAVA_HOME` to the JDK 21 directory.

@@ -9,7 +9,8 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const destination = location.state?.from === '/profile' ? '/profile' : '/dashboard';
+  const returnPath = location.state?.from;
+  const destination = ['/profile', '/center-application'].includes(returnPath) ? returnPath : '/dashboard';
 
   if (user) {
     return <Navigate to={destination} replace />;

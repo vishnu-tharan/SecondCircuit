@@ -30,7 +30,8 @@ a {
 
 a:focus-visible,
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+textarea:focus-visible {
   outline: 3px solid var(--sage);
   outline-offset: 4px;
 }
@@ -240,7 +241,8 @@ button.primary-link {
   font-weight: 600;
 }
 
-.account-form input {
+.account-form input,
+.account-form textarea {
   min-width: 0;
   width: 100%;
   padding: 0.6rem 0.7rem;
@@ -249,6 +251,10 @@ button.primary-link {
   color: inherit;
   font: inherit;
   font-weight: 400;
+}
+
+.account-form textarea {
+  resize: vertical;
 }
 
 .account-form input[readonly] {
@@ -278,6 +284,94 @@ button.primary-link {
 
 .form-success {
   color: var(--forest);
+}
+
+.application-panel {
+  width: min(100%, 48rem);
+}
+
+.application-options {
+  min-width: 0;
+  margin: 0;
+  padding: 0.85rem 1rem 1rem;
+  border: 1px solid #d8e1d3;
+  border-radius: 0.55rem;
+}
+
+.application-options legend {
+  padding-inline: 0.35rem;
+  color: var(--forest);
+  font-weight: 700;
+}
+
+.application-options p {
+  margin: 0.6rem 0 0;
+}
+
+.checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.65rem 1rem;
+}
+
+.account-form .check-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+.check-option input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--forest);
+}
+
+.application-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.9rem;
+}
+
+.application-heading h2,
+.application-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.application-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin-block: 1rem;
+}
+
+.application-details dt {
+  color: var(--forest);
+  font-weight: 650;
+}
+
+.status-badge {
+  padding: 0.25rem 0.65rem;
+  border-radius: 1rem;
+  color: var(--forest);
+  background: var(--soft-green);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.status-badge[data-status="PENDING"] {
+  color: #634014;
+  background: #f6eddf;
+}
+
+.status-badge[data-status="REJECTED"],
+.status-badge[data-status="SUSPENDED"] {
+  color: #8d3030;
+  background: #fbe9e9;
 }
 
 .public-main {

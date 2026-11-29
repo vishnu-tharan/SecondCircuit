@@ -1,11 +1,14 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
 
 export default function DashboardLayout() {
+  const { user } = useAuth();
   return (
     <main className="page-width dashboard-layout">
       <nav className="account-nav" aria-label="Account navigation">
         <NavLink to="/dashboard">Dashboard</NavLink>
         <NavLink to="/profile">Profile</NavLink>
+        {user.role !== 'ADMIN' && <NavLink to="/center-application">Center application</NavLink>}
       </nav>
       <Outlet />
     </main>
