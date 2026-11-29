@@ -1,44 +1,30 @@
 # SecondCircuit
 
-SecondCircuit is a web platform for arranging the collection, repair, reuse and recycling of unwanted electronics. The application is designed for individuals and recycling centers in Sri Lanka.
+SecondCircuit helps people in Sri Lanka hand over unwanted electronics for repair, reuse or recycling. People can find a recycling center, arrange a pickup or drop-off and track what happens to each device. Centers record the handover and processing outcomes, and administrators review center applications and collection activity.
 
-Phase 1 provides the homepage, the Spring Boot backend and a MongoDB readiness endpoint. The homepage displays the result of the live readiness check.
+## What you can do
 
-Phase 2 adds public registration, session sign-in and sign-out, a dashboard for each role, and profile editing. Public registration creates a regular user account.
+| Role | Main actions |
+| --- | --- |
+| Visitor | Search approved, active centers by name, district, town, device category or collection method. View center details, the recycling guide and community impact totals. |
+| User | Register, edit your profile, apply to operate a center, submit pickup or drop-off requests, track each request and view your personal contribution. |
+| Center staff | Maintain public contact details and opening hours. Review assigned requests, confirm handovers, record measured weights and log processing outcomes. |
+| Administrator | Approve, reject or suspend centers, manage account activation and review all requests and their outcomes. |
 
-Phase 3 adds a responsive homepage, device categories, an About page, and a public recycling guide with links to Sri Lanka’s Central Environmental Authority and battery safety guidance. The homepage photo is by [Fotografia Lui Vlad on Pexels](https://www.pexels.com/photo/smartphone-repair-tools-on-a-workbench-31862953/).
+## Run locally
 
-Phase 4 lets a regular user submit one recycling center application and track its status. Open **Center application** from the account navigation. Fill in the center details and select at least one accepted device category, one service, and one collection method. The application is saved as **Pending review**.
+You need JDK 21, Node.js 22.12 or later with npm, and access to MongoDB Community Server or a MongoDB Atlas database. Set `JAVA_HOME` to your JDK 21 directory. The Maven Wrapper downloads Maven on first use.
 
-Phase 5 adds **Recycling centers** and **Users** to the administrator dashboard. Administrators can approve, reject, or suspend a center, search accounts by name or email, and change account activation. Rejection requires a reason that the applicant can see. An administrator keeps their own account active to preserve access.
+Clone the repository and open the project directory.
 
-Phase 6 adds the public **Recycling centers** directory at `/centers`. Visitors can search by center name, district, town, device category, and collection method. An active, approved center has a details page with its address, public contact details, opening hours, and services. Directory approval reflects SecondCircuit’s review.
+```powershell
+git clone https://github.com/vishnu-tharan/SecondCircuit.git
+cd SecondCircuit
+```
 
-Phase 7 lets users choose an approved center and request pickup or drop-off for multiple devices. Select **Start a collection request** on a center's details page or **New request** under **My requests**. Review your entries before submitting. The request details show the reference, status, devices, and activity. You can cancel your own pending or accepted request there.
+Start MongoDB first. For a local server on port `27017`, SecondCircuit uses the `secondcircuit` database by default. If you use a different server or database, set `MONGODB_URI` in the backend terminal before starting the app.
 
-Phase 8 adds **Center requests** for recycling center staff. Open an incoming request to accept it or reject it with a reason. Once accepted, confirm a pickup or drop-off date and add any center instructions. Users can see the confirmed date and instructions under **My requests**. Staff can cancel a scheduled handover after coordinating with the user and recording a reason. A suspended center can resolve pending or scheduled requests through rejection or coordinated cancellation.
-
-Phase 9 adds receipt and processing to **Center requests**. Record each device's actual quantity and measured weight at handover, and explain any quantity difference. Start processing to save one or more outcomes for each received device entry. The total outcome quantity must cover every received item before completion, and the total outcome weight for each entry must stay within its measured weight. Completed records remain available to the requester and assigned center staff.
-
-Phase 10 adds role-based **Dashboard** statistics, **My contribution**, and public community impact totals. Received quantities and measured weights include confirmed handovers. Outcome totals come from completed requests. Confirmed recycled weight uses the measured weights recorded against recycling outcomes. Transfers for treatment appear separately in contribution totals.
-
-Phase 11 adds paginated request search by reference number or center name, filters by status and submission date in Sri Lanka, and a request history with status changes. Administrators can review requests and processing outcomes from **Collection requests**.
-
-API clients include a UUID in the `Idempotency-Key` header on `POST /api/requests`. Reuse that key when retrying the same submission. Use a new key for a different request.
-
-To include the MongoDB workflow test, set `MONGODB_TEST_URI` to a separate test database named `secondcircuit_test` before running Maven tests. The test uses and removes its own fixtures.
-
-## Requirements
-
-- JDK 21. Set `JAVA_HOME` to the JDK 21 directory.
-- Node.js 22.12 or later on the 22.x release line, or a compatible later LTS version, with npm.
-- MongoDB Community Server running locally, or a MongoDB Atlas connection string.
-
-The Maven Wrapper downloads Maven on first use. MongoDB is reached through `MONGODB_URI`. If the variable is unset, the backend uses `mongodb://127.0.0.1:27017/secondcircuit` with short timeouts. Keep any connection string containing credentials in your terminal environment.
-
-## Run in development
-
-Open two PowerShell terminals at the project root. In the first, start Spring Boot:
+In the first PowerShell terminal, run the backend from the repository root.
 
 ```powershell
 cd backend
@@ -46,7 +32,7 @@ cd backend
 .\mvnw.cmd spring-boot:run
 ```
 
-In the second, start the React frontend:
+In a second PowerShell terminal, run the frontend from the repository root.
 
 ```powershell
 cd frontend
@@ -54,37 +40,115 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Vite sends `/api` requests to Spring Boot on port `8080`. macOS and Linux users can run `./mvnw` and `npm` in place of `.\mvnw.cmd` and `npm.cmd`.
+Open [http://localhost:5173](http://localhost:5173). Vite forwards `/api`, `/login` and `/logout` to Spring Boot on port `8080`. On Linux and macOS, use `./mvnw` and `npm` in place of `.\mvnw.cmd` and `npm.cmd`.
 
-## Verify the setup
+Check the connection through the frontend proxy.
 
 ```powershell
 Invoke-RestMethod http://localhost:5173/api/health
 ```
 
-The endpoint runs a MongoDB ping. It returns `200` with `status` and `mongodb` both set to `UP` when the database responds. If MongoDB is unavailable, it returns `503` with both values set to `DOWN`.
+The health endpoint returns HTTP `200` with `status` and `mongodb` set to `UP` when the database responds. HTTP `503` with `DOWN` means the backend could not reach MongoDB. Check that MongoDB is running and that `MONGODB_URI` points to the intended database.
 
-Run the backend tests from the `backend` directory with `.\mvnw.cmd test`.
+### Environment variables
 
-## Accounts and administrator setup
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI` | Application database connection string. Defaults to `mongodb://127.0.0.1:27017/secondcircuit` with short connection timeouts. |
+| `ADMIN_EMAIL` | Email for the first administrator. Use it together with `ADMIN_PASSWORD`. |
+| `ADMIN_PASSWORD` | Password for the first administrator. Requires at least 10 characters and at most 72 UTF-8 bytes. |
+| `SESSION_COOKIE_SECURE` | Set to `true` when serving the app over HTTPS. Defaults to `false` for local HTTP. |
+| `MONGODB_TEST_URI` | Optional connection string for the workflow integration test. It must select a separate database called `secondcircuit_test`. |
 
-Open `/register` to create a regular account. Sign in at `/sign-in`. The dashboard and profile require an active session. Passwords must have at least 10 characters and fit within BCrypt's 72-byte limit.
+Keep credentials in your terminal environment. For example, to create the first administrator, run the following from the `backend` directory with MongoDB running.
 
-To create the first administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the backend process environment and start the application with MongoDB running. After the account is created, remove both bootstrap variables. Subsequent starts preserve the existing administrator. Use `SESSION_COOKIE_SECURE=true` when serving the app over HTTPS.
+```powershell
+$env:ADMIN_EMAIL = Read-Host 'Administrator email'
+$adminPassword = Read-Host 'Administrator password' -AsSecureString
+$env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminPassword).Password
+Remove-Variable adminPassword
+.\mvnw.cmd spring-boot:run
+```
 
-The browser uses an HTTP-only session cookie. Sessions expire after 30 minutes of inactivity. For API clients, fetch `GET /api/auth/csrf` and submit its token in the returned header name with write requests. Fetch a fresh token after sign-in or sign-out. `POST /login` takes form-encoded `email` and `password`. Profile changes use `PUT /api/users/profile`.
+Sign in at `/sign-in` to confirm the account works. After stopping the backend, clear both bootstrap variables with `Remove-Item Env:ADMIN_EMAIL, Env:ADMIN_PASSWORD` and restart normally. The administrator account remains in MongoDB. Public registration at `/register` creates a regular user account.
 
-## Center verification and contact updates
+## Collection workflow
 
-After approval, the applicant can select **Refresh status** or sign in again to open **Center profile**. Staff can update the center’s contact person, email, phone and opening hours. Changes to the center address, accepted categories, services, collection methods and authorization information require administrator review.
+1. **Verify a center.** A user submits **Center application** with its address, accepted device categories, services and available collection methods. An administrator reviews it under **Recycling centers**. A rejection reason is visible to the applicant. After approval, the applicant can select **Refresh status** or sign in again to open **Center profile**. If the review shows **Approval incomplete**, the administrator can select **Complete approval** to finish granting operator access.
+2. **Request a handover.** A user selects an approved center, adds one or more device entries and chooses pickup or drop-off. After submitting, the user can find the reference number, current status and activity under **My requests**. Search by reference or center and filter by status or submission dates in Sri Lanka.
+3. **Schedule the collection.** Staff open **Center requests**, accept the request and confirm a date and any instructions. Staff can reject a pending request with a reason. The requester can cancel a pending or accepted request. After scheduling, the requester contacts the center to coordinate cancellation and staff record the reason. A suspended center retains access to resolve pending or scheduled requests and to record outcomes for items already received.
+4. **Record receipt and outcomes.** Staff confirm the actual quantities and measured weights at handover, explaining any quantity differences. During processing, staff can record repair, reuse, recycling or transfer for treatment. Completion requires an outcome for every received item and each device entry's total outcome weight must stay within its measured weight.
+5. **Review the results.** Users can see the activity history and **My contribution**. Center staff see their center's totals. Administrators can review requests and outcomes under **Collection requests**. Community figures count confirmed handovers for received quantities and measured weights. Outcome totals come from completed requests, with transfers for treatment reported separately from confirmed recycling.
 
-An **Approval incomplete** entry records a decision waiting for the operator access update. Select **Complete approval** to retry the update. The center becomes active once operator access is ready.
+## Architecture and data
 
-Suspension makes the center profile read-only for staff. In the collection workflow, the administrator reviews outstanding requests with the operator. Coordinate cancellation of scheduled handovers with users and finish recording outcomes for devices already received.
+The [frontend](frontend/) is a React single-page app written in JavaScript and built with Vite. React Router handles page navigation and Axios sends API requests. The [Spring Boot backend](backend/) uses Spring MVC for REST endpoints, Spring Security for session authentication and permissions, and Spring Data MongoDB for persistence. Controllers validate requests, services enforce business rules, and repositories and `MongoTemplate` read and write data.
 
-## Package the application
+| MongoDB collection | Contents |
+| --- | --- |
+| `users` | Profiles, roles, activation state and BCrypt password hashes. Account email is unique. |
+| `recycling_centers` | Center applications, verification decisions, status and public service information. Each center is linked to one operator account. |
+| `collection_requests` | Requests linked to a requester and center, with embedded device entries, outcomes and activity history. The request reference is unique, and a submission key prevents duplicate retries for the same requester. |
 
-From the project root, build React first so Maven can include its output:
+### REST API reference
+
+| Methods and paths | Purpose |
+| --- | --- |
+| `GET /api/health`, `GET /api/impact`, `GET /api/categories` | Public database health, community figures and supported device categories. |
+| `GET /api/centers`, `GET /api/centers/{id}` | Public center directory and details. Directory filters are `search`, `district`, `town`, `category`, `method` and `page`. |
+| `GET /api/auth/csrf`, `POST /api/auth/register`, `POST /login`, `POST /logout`, `GET /api/auth/me` | Fetch a CSRF token, register, open or close a session and view the current account. |
+| `GET /api/users/profile`, `PUT /api/users/profile` | Read or update your profile. |
+| `POST /api/centers/apply`, `GET /api/centers/my-center`, `PUT /api/centers/my-center` | Apply to operate a center, check your application and update contact details as center staff. |
+| `POST /api/requests`, `GET /api/requests`, `GET /api/requests/{id}` | Create, list and view requests within the caller's role and ownership permissions. List parameters include `page`, `assigned`, `status`, `search`, `from` and `to`. |
+| `PATCH /api/requests/{id}/accept`, `/reject`, `/schedule`, `/receive`, `/processing`, `/complete` | Advance or reject a request as assigned center staff. Each suffix uses the same `/api/requests/{id}` prefix. |
+| `PATCH /api/requests/{id}/cancel`, `PUT /api/requests/{id}/outcomes` | Cancel an eligible request or save outcomes while it is processing. Only assigned staff can save outcomes. |
+| `GET /api/dashboard` | View dashboard statistics for your role. Use `personal=true` for your own request activity and contribution. |
+| `GET /api/admin/users`, `PATCH /api/admin/users/{id}/status` | Search accounts and manage activation as an administrator. |
+| `GET /api/admin/centers`, `PATCH /api/admin/centers/{id}/approve`, `/reject`, `/suspend` | Review center applications and record verification decisions as an administrator. The action suffixes use the `/api/admin/centers/{id}` prefix. |
+
+API clients keep the HTTP-only session cookie and send the CSRF token from `GET /api/auth/csrf` in the returned `headerName` for write requests. Get a fresh token after signing in or signing out. `POST /login` expects form-encoded `email` and `password`. Sessions expire after 30 minutes of inactivity.
+
+`POST /api/requests` requires a UUID in the `Idempotency-Key` header. Reuse that UUID when retrying the same submission, and generate a new one for a different request. Page numbers start at `0`. Request date filters use `YYYY-MM-DD` and include both endpoints in the Asia/Colombo time zone.
+
+## Try the complete workflow
+
+For local MongoDB, set this in the backend terminal before creating the demo administrator. Restart the backend if it is already running.
+
+```powershell
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/secondcircuit_demo'
+```
+
+Create the administrator in this database using the setup above. The following entries are fictional.
+
+| Record | Example |
+| --- | --- |
+| Requester | Vishnu in Jaffna, `vishnu@example.com` |
+| Center operator | Thaksi in Vavuniya, `thaksi@example.com` |
+| Center application | Vavuniya Green Technology Center, Station Road, Vavuniya. Open weekdays from 9 am to 5 pm. Accept laptops and tablets for recycling by drop-off. |
+| Request and outcome | One Dell Latitude laptop for drop-off. Record a measured weight of `2.05 kg` at receipt, then record it as recycled at `2.05 kg`. |
+
+1. Register Thaksi and submit the center application. Sign in as the administrator and approve it. Confirm it appears in the public directory.
+2. Register Vishnu and submit the drop-off request. Sign in as Thaksi and accept it, schedule it for today or a future date, then use the receipt and processing screens to complete the request.
+3. Sign in as Vishnu and verify the completed request under **My requests**. Check that **My contribution** shows one recycled device and `2.05 kg` of confirmed recycled weight.
+4. Restart the backend using the same demo database. Sign in again and confirm the center, request history and outcomes are still there.
+
+## Testing and packaging
+
+From `backend`, run the JUnit and Spring Boot tests.
+
+```powershell
+.\mvnw.cmd test
+```
+
+To include the MongoDB workflow test, set `MONGODB_TEST_URI` to an isolated test database before running Maven. The test uses and removes its own fixtures.
+
+```powershell
+$env:MONGODB_TEST_URI = 'mongodb://127.0.0.1:27017/secondcircuit_test'
+.\mvnw.cmd test
+Remove-Item Env:MONGODB_TEST_URI
+```
+
+To build the application as one JAR, run these commands from the repository root. Build React first so Maven can include its output.
 
 ```powershell
 cd frontend
@@ -95,4 +159,13 @@ cd ../backend
 java -jar target/secondcircuit-0.1.0-SNAPSHOT.jar
 ```
 
-Open [http://localhost:8080](http://localhost:8080). Spring Boot serves the built homepage and API from the same address.
+Open [http://localhost:8080](http://localhost:8080). Spring Boot serves the built frontend and REST API from the same address.
+
+## Current limitations
+
+- Center approval reflects a review inside SecondCircuit. Use the links in the recycling guide for official information.
+- Staff arrange pickup and drop-off dates and enter weights as part of the handover. Scheduling changes and outcomes appear in the request activity history.
+- The center profile editor supports changes to contact details and opening hours. Changes to the address, accepted categories, services, collection methods or authorization details require administrator review.
+- Authentication sessions are stored by the running backend, so users sign in again after a restart. MongoDB stores the application records.
+
+Homepage photo by [Fotografia Lui Vlad on Pexels](https://www.pexels.com/photo/smartphone-repair-tools-on-a-workbench-31862953/).
