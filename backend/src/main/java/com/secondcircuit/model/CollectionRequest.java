@@ -16,7 +16,7 @@ public class CollectionRequest {
 
     public enum Status { PENDING, ACCEPTED, SCHEDULED, RECEIVED, PROCESSING, COMPLETED, REJECTED, CANCELLED }
     public enum Condition { WORKING, PARTIALLY_WORKING, NOT_WORKING, DAMAGED }
-    public enum Action { SUBMITTED, CANCELLED }
+    public enum Action { SUBMITTED, ACCEPTED, REJECTED, SCHEDULED, CANCELLED }
 
     public record Device(String deviceId, String name, DeviceCategory category, String brand, String model,
             Condition condition, int requestedQuantity, @Field(targetType = FieldType.DECIMAL128) BigDecimal estimatedWeightKg,
@@ -40,8 +40,11 @@ public class CollectionRequest {
     private String collectionAddress;
     private String contactPhone;
     private String preferredDate;
+    private String scheduledDate;
     private Status status;
     private String notes;
+    private String collectionInstructions;
+    private String rejectionReason;
     private String cancellationReason;
     private List<Activity> activityHistory;
     private Instant createdAt;
@@ -78,12 +81,31 @@ public class CollectionRequest {
         return status == Status.PENDING || status == Status.ACCEPTED;
     }
 
-    public void cancel(String userName, String reason) {
-        Status previousStatus = status;
-        status = Status.CANCELLED;
+    public void accept(String actorId, String actorName) {
+        recordAction(Action.ACCEPTED, Status.ACCEPTED, actorId, actorName, null);
+    }
+
+    public void reject(String actorId, String actorName, String reason) {
+        rejectionReason = reason;
+        recordAction(Action.REJECTED, Status.REJECTED, actorId, actorName, reason);
+    }
+
+    public void schedule(String actorId, String actorName, String date, String instructions) {
+        scheduledDate = date;
+        collectionInstructions = instructions;
+        recordAction(Action.SCHEDULED, Status.SCHEDULED, actorId, actorName, instructions);
+    }
+
+    public void cancel(String actorId, String actorName, String reason) {
         cancellationReason = reason;
+        recordAction(Action.CANCELLED, Status.CANCELLED, actorId, actorName, reason);
+    }
+
+    private void recordAction(Action action, Status nextStatus, String actorId, String actorName, String notes) {
+        Status previousStatus = status;
+        status = nextStatus;
         updatedAt = Instant.now();
-        activityHistory.add(new Activity(Action.CANCELLED, previousStatus, status, userId, userName, reason, updatedAt));
+        activityHistory.add(new Activity(action, previousStatus, nextStatus, actorId, actorName, notes, updatedAt));
     }
 
     public String getId() { return id; }
@@ -96,8 +118,11 @@ public class CollectionRequest {
     public String getCollectionAddress() { return collectionAddress; }
     public String getContactPhone() { return contactPhone; }
     public String getPreferredDate() { return preferredDate; }
+    public String getScheduledDate() { return scheduledDate; }
     public Status getStatus() { return status; }
     public String getNotes() { return notes; }
+    public String getCollectionInstructions() { return collectionInstructions; }
+    public String getRejectionReason() { return rejectionReason; }
     public String getCancellationReason() { return cancellationReason; }
     public List<Activity> getActivityHistory() { return activityHistory; }
     public Instant getCreatedAt() { return createdAt; }

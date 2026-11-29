@@ -1,8 +1,21 @@
-const timestampFormat = new Intl.DateTimeFormat('en-LK', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Colombo',
+const collectionZone = 'Asia/Colombo';
+const timestampFormat = new Intl.DateTimeFormat('en-LK', { dateStyle: 'medium', timeStyle: 'short', timeZone: collectionZone });
+const dayFormat = new Intl.DateTimeFormat('en', {
+  timeZone: collectionZone, year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
-const actions = { SUBMITTED: 'Request submitted', CANCELLED: 'Request cancelled' };
+const actions = {
+  SUBMITTED: 'Request submitted',
+  ACCEPTED: 'Request accepted',
+  REJECTED: 'Request rejected',
+  SCHEDULED: 'Collection scheduled',
+  CANCELLED: 'Request cancelled',
+};
+
+export function todayInSriLanka() {
+  const parts = dayFormat.formatToParts(new Date());
+  return ['year', 'month', 'day'].map((part) => parts.find((item) => item.type === part).value).join('-');
+}
 
 export default function RequestTimeline({ events }) {
   return (

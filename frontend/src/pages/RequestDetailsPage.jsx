@@ -32,10 +32,15 @@ export default function RequestDetailsPage() {
 
   const request = view.request;
   const summary = request?.summary;
+  const back = request?.assignedToCenter
+    ? { pathname: '/center-requests', search: state?.centerRequestsQuery ?? '?status=ALL' }
+    : '/requests';
 
   return (
     <section className="account-panel application-panel" aria-labelledby="request-details-heading">
-      <Link className="text-link directory-back" to="/requests">Back to my requests</Link>
+      <Link className="text-link directory-back" to={back}>
+        {request?.assignedToCenter ? 'Back to center requests' : 'Back to my requests'}
+      </Link>
       <div className="request-heading">
         <h1 id="request-details-heading">{summary?.requestNumber ?? 'Collection request'}</h1>
         {summary && <StatusBadge status={summary.status} label={summary.status === 'PENDING' ? 'Pending' : undefined} />}
@@ -49,10 +54,19 @@ export default function RequestDetailsPage() {
             <div><dt>Recycling center</dt><dd>{summary.centerName}</dd></div>
             <div><dt>Method</dt><dd>{summary.collectionMethod === 'PICKUP' ? 'Pickup' : 'Drop-off'}</dd></div>
             <div><dt>Preferred date</dt><dd><time dateTime={summary.preferredDate}>{summary.preferredDate}</time></dd></div>
+            {summary.scheduledDate && <div><dt>Scheduled date</dt><dd><time dateTime={summary.scheduledDate}>{summary.scheduledDate}</time></dd></div>}
             {request.collectionAddress && <div><dt>Pickup address</dt><dd>{request.collectionAddress}</dd></div>}
             {request.contactPhone && <div><dt>Contact phone</dt><dd>{request.contactPhone}</dd></div>}
             {request.notes && <div><dt>Pickup instructions</dt><dd>{request.notes}</dd></div>}
+            {request.collectionInstructions && <div><dt>Center instructions</dt><dd>{request.collectionInstructions}</dd></div>}
+            {request.rejectionReason && <div><dt>Rejection reason</dt><dd>{request.rejectionReason}</dd></div>}
+            {request.cancellationReason && <div><dt>Cancellation reason</dt><dd>{request.cancellationReason}</dd></div>}
           </dl>
+          {!request.assignedToCenter && summary.status === 'SCHEDULED' && (
+            <p>Contact the center to coordinate a cancellation.
+              {request.centerPhone && <> <a href={`tel:${request.centerPhone.replace(/[^0-9+]/g, '')}`}>{request.centerPhone}</a></>}
+            </p>
+          )}
           <h2>Devices</h2>
           <ul className="request-list">
             {request.devices.map((device) => (

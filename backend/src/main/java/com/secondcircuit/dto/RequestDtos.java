@@ -24,6 +24,8 @@ import java.util.UUID;
 
 public final class RequestDtos {
 
+    public enum StaffAction { ACCEPT, REJECT, SCHEDULE, CANCEL }
+
     private RequestDtos() {
     }
 
@@ -69,21 +71,40 @@ public final class RequestDtos {
         }
     }
 
+    public record Rejection(@NotBlank @Size(max = 500) String reason) {
+        public Rejection {
+            reason = clean(reason);
+        }
+    }
+
+    public record Schedule(@NotNull LocalDate scheduledDate, @Size(max = 500) String instructions) {
+        public Schedule {
+            instructions = clean(instructions);
+        }
+    }
+
     public record Summary(String id, String requestNumber, String centerName, CollectionMethod collectionMethod,
-            String preferredDate, Status status, Instant createdAt) {
+            String preferredDate, String scheduledDate, Status status, Instant createdAt) {
         public static Summary from(CollectionRequest request) {
             return new Summary(request.getId(), request.getRequestNumber(), request.getCenterName(), request.getCollectionMethod(),
-                    request.getPreferredDate(), request.getStatus(), request.getCreatedAt());
+                    request.getPreferredDate(), request.getScheduledDate(), request.getStatus(), request.getCreatedAt());
         }
     }
 
     public record Details(Summary summary, String centerId, List<CollectionRequest.Device> devices,
-            String collectionAddress, String contactPhone, String notes, String cancellationReason,
-            List<CollectionRequest.Activity> activityHistory, boolean canCancel) {
+            String collectionAddress, String contactPhone, String notes, String collectionInstructions,
+            String rejectionReason, String cancellationReason, List<CollectionRequest.Activity> activityHistory,
+            boolean canCancel, boolean assignedToCenter, List<StaffAction> staffActions, String centerPhone) {
         public static Details from(CollectionRequest request) {
+            return from(request, false, List.of(), null);
+        }
+
+        public static Details from(CollectionRequest request, boolean assignedToCenter, List<StaffAction> staffActions,
+                String centerPhone) {
             return new Details(Summary.from(request), request.getCenterId(), request.getDevices(), request.getCollectionAddress(),
-                    request.getContactPhone(), request.getNotes(), request.getCancellationReason(),
-                    request.getActivityHistory(), request.canCancel());
+                    request.getContactPhone(), request.getNotes(), request.getCollectionInstructions(), request.getRejectionReason(),
+                    request.getCancellationReason(), request.getActivityHistory(), !assignedToCenter && request.canCancel(),
+                    assignedToCenter, staffActions, centerPhone);
         }
     }
 

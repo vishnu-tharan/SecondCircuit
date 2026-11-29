@@ -58,11 +58,13 @@ class MongoWorkflowIntegrationTest {
     private UserRepository userRepository;
 
     @Test
-    void concurrentRetriesCreateOneRequestAndCancellationPersistsWithActivity() throws Exception {
+    void concurrentRetriesCreateOneRequestAndStaffSchedulePersistsWithActivity() throws Exception {
         UUID submissionKey = UUID.randomUUID();
         var user = users.register(new UserDtos.Registration("Tharan", "tharan+" + submissionKey + "@example.com",
                 "077 123 4567", "Vavuniya", "Vavuniya", "MongoTestPassword21", "MongoTestPassword21"));
-        var center = new RecyclingCenter("operator-" + submissionKey, "Vavuniya Green Technology Center", "Tharan",
+        var operator = users.register(new UserDtos.Registration("Thaksi", "thaksi+" + submissionKey + "@example.com",
+                "077 123 4568", "Vavuniya", "Vavuniya", "MongoTestPassword21", "MongoTestPassword21"));
+        var center = new RecyclingCenter(operator.id(), "Vavuniya Green Technology Center", "Thaksi",
                 "center@example.com", "024 123 4567", "Vavuniya", "Vavuniya", "Station Road", "Weekdays",
                 "Collects used electronics.", Set.of(DeviceCategory.LAPTOPS_AND_TABLETS),
                 Set.of(RecyclingCenter.Service.RECYCLING), false, true, "");
@@ -75,6 +77,7 @@ class MongoWorkflowIntegrationTest {
                 LocalDate.now(ZoneId.of("Asia/Colombo")).plusDays(1), null, null, null);
 
         try (var workers = Executors.newFixedThreadPool(2)) {
+            users.grantCenterStaff(operator.id());
             var start = new CountDownLatch(1);
             var first = workers.submit(() -> { start.await(); return service.create(user.id(), submissionKey, input); });
             var second = workers.submit(() -> { start.await(); return service.create(user.id(), submissionKey, input); });
@@ -88,18 +91,27 @@ class MongoWorkflowIntegrationTest {
 
             CollectionRequest stale = requests.findById(id).orElseThrow();
             assertThat(stale.getDevices().getFirst().estimatedWeightKg()).isEqualByComparingTo("2.125");
-            service.cancel(user.id(), id, new RequestDtos.Cancellation("I can reuse it"));
-            var latest = service.details(user.id(), id);
+            service.accept(operator.id(), id);
+            service.schedule(operator.id(), id, new RequestDtos.Schedule(input.preferredDate(), "Call before arriving"));
+            var scheduled = service.details(user.id(), id, false);
+            assertThat(scheduled.summary().status()).isEqualTo(CollectionRequest.Status.SCHEDULED);
+            assertThat(scheduled.summary().scheduledDate()).isEqualTo(input.preferredDate().toString());
+            assertThat(scheduled.collectionInstructions()).isEqualTo("Call before arriving");
+
+            stale.cancel(user.id(), user.name(), "Stale edit");
+            assertThatThrownBy(() -> requests.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
+
+            service.cancel(operator.id(), id, new RequestDtos.Cancellation("Agreed with the user"), true);
+            var latest = service.details(user.id(), id, false);
             assertThat(latest.summary().status()).isEqualTo(CollectionRequest.Status.CANCELLED);
             assertThat(latest.activityHistory()).extracting(CollectionRequest.Activity::action)
-                    .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.CANCELLED);
-
-            stale.cancel(user.name(), "Stale edit");
-            assertThatThrownBy(() -> requests.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
+                    .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.ACCEPTED,
+                            CollectionRequest.Action.SCHEDULED, CollectionRequest.Action.CANCELLED);
         } finally {
             requests.findByUserIdAndSubmissionKey(user.id(), submissionKey.toString())
                     .ifPresent(request -> requests.deleteById(request.getId()));
             centers.deleteById(centerId);
+            userRepository.deleteById(operator.id());
             userRepository.deleteById(user.id());
         }
     }

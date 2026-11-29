@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -63,6 +64,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CollectionRequestServiceTest {
 
     private static final String OWNER = "owner-1";
+    private static final String OPERATOR = "operator";
     private static final String ID = "request-1";
     private static final String KEY = "32510a02-ec53-4d0f-b723-755be197e650";
     private static final LocalDate TOMORROW = LocalDate.now(ZoneId.of("Asia/Colombo")).plusDays(1);
@@ -232,7 +234,9 @@ class CollectionRequestServiceTest {
                 "Dell", null, CollectionRequest.Condition.WORKING, 1, new BigDecimal("2.125"), null, null);
         var request = new CollectionRequest("SC-2026-123456", OWNER, "Vishnu", approvedCenter(true, true), KEY,
                 "fingerprint", List.of(device), RecyclingCenter.CollectionMethod.DROP_OFF, null, null, TOMORROW.toString(), null);
-        request.cancel("Vishnu", "I can reuse it");
+        request.accept(OPERATOR, "Tharan");
+        request.schedule(OPERATOR, "Tharan", TOMORROW.toString(), "Bring the charger");
+        request.cancel(OPERATOR, "Tharan", "Cancelled after calling the owner");
 
         var stored = new Document();
         converter.write(request, stored);
@@ -240,9 +244,129 @@ class CollectionRequestServiceTest {
                 .isEqualTo(new Decimal128(new BigDecimal("2.125")));
         var restored = converter.read(CollectionRequest.class, stored);
         assertThat(restored.getPreferredDate()).isEqualTo(TOMORROW.toString());
+        assertThat(restored.getScheduledDate()).isEqualTo(TOMORROW.toString());
+        assertThat(restored.getCollectionInstructions()).isEqualTo("Bring the charger");
         assertThat(restored.getDevices()).containsExactly(device);
         assertThat(restored.getActivityHistory()).extracting(CollectionRequest.Activity::action)
-                .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.CANCELLED);
+                .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.ACCEPTED,
+                        CollectionRequest.Action.SCHEDULED, CollectionRequest.Action.CANCELLED);
+    }
+
+    @Test
+    void centerAcceptsAndSchedulesAndOwnerSeesTheConfirmedDateAndHistory() throws Exception {
+        var request = savedRequest();
+        assign(request, approvedCenter(true, true));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+        when(requests.findByIdAndUserId(ID, OWNER)).thenReturn(Optional.of(request));
+
+        mvc.perform(get("/api/requests/" + ID).with(staff)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.staffActions[0]").value("ACCEPT"))
+                .andExpect(jsonPath("$.assignedToCenter").value(true));
+        mvc.perform(action("accept").with(staff).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.staffActions[0]").value("SCHEDULE"));
+        mvc.perform(action("schedule").with(staff).with(csrf()).content(scheduleBody(TOMORROW)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary.status").value("SCHEDULED"));
+        mvc.perform(get("/api/requests/" + ID).with(account(OWNER))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.scheduledDate").value(TOMORROW.toString()))
+                .andExpect(jsonPath("$.collectionInstructions").value("Call before arriving"))
+                .andExpect(jsonPath("$.activityHistory[1].action").value("ACCEPTED"))
+                .andExpect(jsonPath("$.activityHistory[2].action").value("SCHEDULED"))
+                .andExpect(jsonPath("$.activityHistory[2].performedBy").value(OPERATOR))
+                .andExpect(jsonPath("$.centerPhone").value("024 123 4567"))
+                .andExpect(jsonPath("$.staffActions").isEmpty());
+        verify(requests, times(2)).save(request);
+    }
+
+    @Test
+    void rejectsPendingRequestWithAReasonAndPreventsFurtherTransitions() throws Exception {
+        var request = savedRequest();
+        assign(request, approvedCenter(true, true));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+
+        mvc.perform(action("reject").with(staff).with(csrf()).content("{\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(action("reject").with(staff).with(csrf()).content("{\"reason\":\"Collection unavailable\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary.status").value("REJECTED"))
+                .andExpect(jsonPath("$.rejectionReason").value("Collection unavailable"))
+                .andExpect(jsonPath("$.activityHistory[1].newStatus").value("REJECTED"));
+        mvc.perform(action("accept").with(staff).with(csrf())).andExpect(status().isConflict());
+        verify(requests).save(request);
+    }
+
+    @Test
+    void validatesScheduleStateDayAndCollectionMethod() throws Exception {
+        var request = savedRequest();
+        assign(request, approvedCenter(true, true));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+
+        mvc.perform(action("schedule").with(staff).with(csrf()).content(scheduleBody(TOMORROW)))
+                .andExpect(status().isConflict());
+        request.accept(OPERATOR, "Tharan");
+        mvc.perform(action("schedule").with(staff).with(csrf()).content(scheduleBody(TOMORROW.minusDays(2))))
+                .andExpect(status().isBadRequest());
+        when(centers.findByOwnerId(OPERATOR)).thenReturn(Optional.of(approvedCenter(false, true)));
+        mvc.perform(action("schedule").with(staff).with(csrf()).content(scheduleBody(TOMORROW)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("This center does not offer pickup."));
+        verify(requests, never()).save(any(CollectionRequest.class));
+    }
+
+    @Test
+    void listsAssignedRequestsAndPreventsCenterAndUserOverreach() throws Exception {
+        var request = savedRequest();
+        assign(request, approvedCenter(true, true));
+        when(requests.findByCenterIdAndStatus(eq("center-1"), eq(CollectionRequest.Status.PENDING), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(request)));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+        var owner = account(OWNER);
+
+        mvc.perform(get("/api/requests").param("assigned", "true").param("status", "PENDING").with(staff))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(ID))
+                .andExpect(jsonPath("$.items[0].collectionAddress").doesNotExist());
+        mvc.perform(get("/api/requests").param("assigned", "true").with(owner)).andExpect(status().isForbidden());
+        mvc.perform(action("accept").with(owner).with(csrf())).andExpect(status().isForbidden());
+
+        var anotherCenter = approvedCenter(true, true);
+        ReflectionTestUtils.setField(anotherCenter, "id", "center-2");
+        when(centers.findByOwnerId("other-operator")).thenReturn(Optional.of(anotherCenter));
+        var otherStaff = account("other-operator", User.Role.CENTER_STAFF);
+        mvc.perform(get("/api/requests/" + ID).with(otherStaff)).andExpect(status().isNotFound());
+        mvc.perform(action("accept").with(otherStaff).with(csrf())).andExpect(status().isNotFound());
+        verify(requests, never()).save(any(CollectionRequest.class));
+    }
+
+    @Test
+    void suspendedCenterCanCoordinateCancellationButCannotAcceptOrSchedule() throws Exception {
+        var center = approvedCenter(true, true);
+        center.recordDecision(RecyclingCenter.VerificationStatus.SUSPENDED, "admin", null);
+        var request = savedRequest();
+        assign(request, center);
+        when(requests.findByIdAndUserId(ID, OWNER)).thenReturn(Optional.of(request));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+
+        mvc.perform(action("accept").with(staff).with(csrf())).andExpect(status().isConflict());
+        request.accept(OPERATOR, "Tharan");
+        mvc.perform(action("schedule").with(staff).with(csrf()).content(scheduleBody(TOMORROW)))
+                .andExpect(status().isConflict());
+        request.schedule(OPERATOR, "Tharan", TOMORROW.toString(), null);
+        mvc.perform(cancellation().with(account(OWNER)).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(action("cancel").with(staff).with(csrf()).content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(cancellation().with(staff).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.activityHistory[3].performedBy").value(OPERATOR));
+        verify(requests).save(request);
+    }
+
+    @Test
+    void reportsConcurrentStateChangesWithoutRetryingTheStaleWrite() throws Exception {
+        var request = savedRequest();
+        assign(request, approvedCenter(true, true));
+        when(requests.save(request)).thenThrow(new OptimisticLockingFailureException("Concurrent cancellation"));
+        mvc.perform(action("accept").with(account(OPERATOR, User.Role.CENTER_STAFF)).with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This record changed. Refresh and try again."));
+        verify(requests).save(request);
     }
 
     private MockHttpServletRequestBuilder submit(String body) {
@@ -250,17 +374,34 @@ class CollectionRequestServiceTest {
     }
 
     private MockHttpServletRequestBuilder cancellation() {
-        return patch("/api/requests/" + ID + "/cancel").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"reason\":\"I can reuse it\"}");
+        return action("cancel").content("{\"reason\":\"I can reuse it\"}");
+    }
+
+    private MockHttpServletRequestBuilder action(String action) {
+        return patch("/api/requests/" + ID + "/" + action).contentType(MediaType.APPLICATION_JSON);
+    }
+
+    private static String scheduleBody(LocalDate date) {
+        return "{\"scheduledDate\":\"" + date + "\",\"instructions\":\"Call before arriving\"}";
+    }
+
+    private void assign(CollectionRequest request, RecyclingCenter center) {
+        when(centers.findByOwnerId(OPERATOR)).thenReturn(Optional.of(center));
+        when(requests.findByIdAndCenterId(ID, center.getId())).thenReturn(Optional.of(request));
+        when(requests.save(request)).thenReturn(request);
     }
 
     private RequestPostProcessor account(String id) {
+        return account(id, User.Role.USER);
+    }
+
+    private RequestPostProcessor account(String id, User.Role role) {
         User account = new User(id, "Vishnu", "vishnu@example.com", "test-hash",
-                "077 123 4567", "Vavuniya", "Vavuniya", User.Role.USER);
+                "077 123 4567", "Vavuniya", "Vavuniya", role);
         when(users.findActiveAccount(id)).thenReturn(Optional.of(account));
-        when(users.effectiveRole(account)).thenReturn(User.Role.USER);
+        when(users.effectiveRole(account)).thenReturn(role);
         when(users.profile(id)).thenReturn(UserDtos.Profile.from(account));
-        return user(id);
+        return user(id).roles(role.name());
     }
 
     private static RecyclingCenter approvedCenter(boolean pickup, boolean dropOff) {

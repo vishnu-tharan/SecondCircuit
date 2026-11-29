@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errorMessage, sendWithCsrf } from '../api.js';
+import { todayInSriLanka } from '../components/RequestTimeline.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const conditions = {
@@ -9,13 +10,6 @@ const conditions = {
   NOT_WORKING: 'Not working',
   DAMAGED: 'Damaged',
 };
-
-function todayInSriLanka() {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(new Date());
-  return ['year', 'month', 'day'].map((part) => parts.find((item) => item.type === part).value).join('-');
-}
 
 function DeviceFields({ deviceId, number, categories, canRemove, remove }) {
   const field = (name) => `device-${deviceId}-${name}`;

@@ -49,6 +49,7 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute roles={['CENTER_STAFF']} />}>
                 <Route path="/center-profile" element={<CenterProfilePage />} />
+                <Route path="/center-requests" element={<RequestsPage assigned />} />
               </Route>
               <Route element={<ProtectedRoute roles={['ADMIN']} />}>
                 <Route path="/admin/centers" element={<AdminCentersPage />} />

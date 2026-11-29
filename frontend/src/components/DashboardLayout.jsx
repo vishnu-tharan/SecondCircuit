@@ -11,6 +11,7 @@ export default function DashboardLayout() {
         {user.role !== 'ADMIN' && <NavLink to="/requests">My requests</NavLink>}
         {user.role !== 'ADMIN' && <NavLink to="/center-application">Center application</NavLink>}
         {user.role === 'CENTER_STAFF' && <NavLink to="/center-profile">Center profile</NavLink>}
+        {user.role === 'CENTER_STAFF' && <NavLink to="/center-requests">Center requests</NavLink>}
         {user.role === 'ADMIN' && <>
           <NavLink to="/admin/centers">Recycling centers</NavLink>
           <NavLink to="/admin/users">Users</NavLink>

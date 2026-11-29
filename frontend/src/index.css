@@ -388,9 +388,21 @@ button.primary-link {
   padding: 0.25rem 0 0.25rem 0.85rem;
 }
 
-.request-cancel {
+.request-actions {
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
   border-top: 1px solid #d8e1d3;
   padding-top: 1rem;
+}
+
+.request-actions .account-form {
+  width: 100%;
+}
+
+.request-filter {
+  max-width: 18rem;
+  margin-bottom: 1rem;
 }
 
 .account-form textarea {

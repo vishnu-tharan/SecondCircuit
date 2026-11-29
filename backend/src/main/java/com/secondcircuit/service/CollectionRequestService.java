@@ -1,6 +1,7 @@
 package com.secondcircuit.service;
 
 import com.secondcircuit.dto.RequestDtos;
+import com.secondcircuit.dto.RequestDtos.StaffAction;
 import com.secondcircuit.model.CollectionRequest;
 import com.secondcircuit.model.CollectionRequest.Status;
 import com.secondcircuit.model.RecyclingCenter;
@@ -12,6 +13,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -84,27 +86,99 @@ public class CollectionRequestService {
     }
 
     public RequestDtos.RequestPage list(String userId, int page) {
+        return pageOf(requests.findByUserId(userId, requestPage(page)));
+    }
+
+    public RequestDtos.RequestPage listAssigned(String operatorId, int page, Status status) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        PageRequest paging = requestPage(page);
+        var records = status == null ? requests.findByCenterId(center.getId(), paging)
+                : requests.findByCenterIdAndStatus(center.getId(), status, paging);
+        return pageOf(records);
+    }
+
+    private static PageRequest requestPage(int page) {
         if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Choose a valid page.");
         }
-        Page<CollectionRequest> records = requests.findByUserId(userId, PageRequest.of(page, PAGE_SIZE,
-                Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-        return new RequestDtos.RequestPage(records.map(RequestDtos.Summary::from).getContent(), page, records.getTotalPages());
+        return PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
     }
 
-    public RequestDtos.Details details(String userId, String id) {
-        return RequestDtos.Details.from(ownedRequest(userId, id));
+    private static RequestDtos.RequestPage pageOf(Page<CollectionRequest> records) {
+        return new RequestDtos.RequestPage(records.map(RequestDtos.Summary::from).getContent(),
+                records.getNumber(), records.getTotalPages());
     }
 
-    public RequestDtos.Details cancel(String userId, String id, RequestDtos.Cancellation input) {
-        CollectionRequest request = ownedRequest(userId, id);
+    public RequestDtos.Details details(String userId, String id, boolean centerStaff) {
+        var owned = requests.findByIdAndUserId(id, userId);
+        if (owned.isPresent()) {
+            CollectionRequest request = owned.get();
+            String phone = request.getStatus() == Status.SCHEDULED
+                    ? centers.findById(request.getCenterId()).map(RecyclingCenter::getPhone).orElse(null) : null;
+            return RequestDtos.Details.from(request, false, List.of(), phone);
+        }
+        if (!centerStaff) throw requestNotFound();
+        RecyclingCenter center = operatorCenter(userId);
+        return assignedDetails(assignedRequest(center, id), center);
+    }
+
+    public RequestDtos.Details accept(String operatorId, String id) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        CollectionRequest request = assignedRequest(center, id);
+        requireActiveCenter(center);
+        requireStatus(request, Status.PENDING, "Only pending requests can be accepted.");
+        request.accept(operatorId, users.profile(operatorId).name());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    public RequestDtos.Details reject(String operatorId, String id, RequestDtos.Rejection input) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        CollectionRequest request = assignedRequest(center, id);
+        requireStatus(request, Status.PENDING, "Only pending requests can be rejected.");
+        request.reject(operatorId, users.profile(operatorId).name(), input.reason());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    public RequestDtos.Details schedule(String operatorId, String id, RequestDtos.Schedule input) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        CollectionRequest request = assignedRequest(center, id);
+        requireActiveCenter(center);
+        requireStatus(request, Status.ACCEPTED, "Accept the request before scheduling it.");
+        requireMethod(center, request.getCollectionMethod());
+        if (input.scheduledDate().isBefore(LocalDate.now(COLLECTION_ZONE))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Choose today or a future date for the collection.");
+        }
+        request.schedule(operatorId, users.profile(operatorId).name(), input.scheduledDate().toString(), input.instructions());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    public RequestDtos.Details cancel(String userId, String id, RequestDtos.Cancellation input, boolean centerStaff) {
+        var owned = requests.findByIdAndUserId(id, userId);
+        if (owned.isPresent()) return cancelOwned(userId, owned.get(), input.reason());
+        if (!centerStaff) throw requestNotFound();
+
+        RecyclingCenter center = operatorCenter(userId);
+        CollectionRequest request = assignedRequest(center, id);
         if (request.getStatus() == Status.CANCELLED) {
-            return RequestDtos.Details.from(request);
+            return assignedDetails(request, center);
+        }
+        requireStatus(request, Status.SCHEDULED, "Center staff can cancel a scheduled request after coordinating with the user.");
+        if (input.reason() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter the reason for cancelling this scheduled request.");
+        }
+        request.cancel(userId, users.profile(userId).name(), input.reason());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    private RequestDtos.Details cancelOwned(String userId, CollectionRequest request, String reason) {
+        if (request.getStatus() == Status.CANCELLED) return RequestDtos.Details.from(request);
+        if (request.getStatus() == Status.SCHEDULED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Contact the center to coordinate cancellation of this scheduled request.");
         }
         if (!request.canCancel()) {
             throw new ApiException(HttpStatus.CONFLICT, "Only pending or accepted requests can be cancelled here.");
         }
-        request.cancel(users.profile(userId).name(), input.reason());
+        request.cancel(userId, users.profile(userId).name(), reason);
         return RequestDtos.Details.from(requests.save(request));
     }
 
@@ -112,15 +186,9 @@ public class CollectionRequestService {
         RecyclingCenter center = centers.findById(input.centerId())
                 .filter(value -> value.isActive() && value.getVerificationStatus() == RecyclingCenter.VerificationStatus.APPROVED)
                 .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "Choose an active approved recycling center."));
-        if (input.collectionMethod() == CollectionMethod.PICKUP) {
-            if (!center.isPickupAvailable()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "This center does not offer pickup.");
-            }
-            if (input.collectionAddress() == null || input.contactPhone() == null) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a pickup address and contact phone number.");
-            }
-        } else if (!center.isDropOffAvailable()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "This center does not offer drop-off.");
+        requireMethod(center, input.collectionMethod());
+        if (input.collectionMethod() == CollectionMethod.PICKUP && (input.collectionAddress() == null || input.contactPhone() == null)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a pickup address and contact phone number.");
         }
         if (input.devices().stream().anyMatch(device -> !center.getAcceptedCategories().contains(device.category()))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Choose device categories accepted by this center.");
@@ -128,9 +196,46 @@ public class CollectionRequestService {
         return center;
     }
 
-    private CollectionRequest ownedRequest(String userId, String id) {
-        return requests.findByIdAndUserId(id, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Collection request not found."));
+    private RecyclingCenter operatorCenter(String operatorId) {
+        return centers.findByOwnerId(operatorId).filter(RecyclingCenter::allowsOperatorAccess)
+                .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN, "Center access is required for this request."));
+    }
+
+    private CollectionRequest assignedRequest(RecyclingCenter center, String id) {
+        return requests.findByIdAndCenterId(id, center.getId()).orElseThrow(CollectionRequestService::requestNotFound);
+    }
+
+    private static ApiException requestNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "Collection request not found.");
+    }
+
+    private static void requireStatus(CollectionRequest request, Status status, String message) {
+        if (request.getStatus() != status) throw new ApiException(HttpStatus.CONFLICT, message);
+    }
+
+    private static void requireActiveCenter(RecyclingCenter center) {
+        if (!center.isActive()) {
+            throw new ApiException(HttpStatus.CONFLICT, "An active approved center is required for this action.");
+        }
+    }
+
+    private static void requireMethod(RecyclingCenter center, CollectionMethod method) {
+        if (method == CollectionMethod.PICKUP && !center.isPickupAvailable()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This center does not offer pickup.");
+        }
+        if (method == CollectionMethod.DROP_OFF && !center.isDropOffAvailable()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "This center does not offer drop-off.");
+        }
+    }
+
+    private static RequestDtos.Details assignedDetails(CollectionRequest request, RecyclingCenter center) {
+        List<StaffAction> actions = switch (request.getStatus()) {
+            case PENDING -> center.isActive() ? List.of(StaffAction.ACCEPT, StaffAction.REJECT) : List.of(StaffAction.REJECT);
+            case ACCEPTED -> center.isActive() ? List.of(StaffAction.SCHEDULE) : List.of();
+            case SCHEDULED -> List.of(StaffAction.CANCEL);
+            default -> List.of();
+        };
+        return RequestDtos.Details.from(request, true, actions, null);
     }
 
     private static Submission replay(CollectionRequest request, String fingerprint) {
@@ -154,6 +259,7 @@ public class CollectionRequestService {
         indexes.createIndex(new Index().on("requestNumber", Sort.Direction.ASC).unique());
         indexes.createIndex(new Index().on("userId", Sort.Direction.ASC).on("submissionKey", Sort.Direction.ASC).unique());
         indexes.createIndex(new Index().on("userId", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC));
+        indexes.createIndex(new Index().on("centerId", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC));
         indexesReady = true;
     }
 }

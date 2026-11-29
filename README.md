@@ -16,6 +16,8 @@ Phase 6 adds the public **Recycling centers** directory at `/centers`. Visitors 
 
 Phase 7 lets users choose an approved center and request pickup or drop-off for multiple devices. Select **Start a collection request** on a center's details page or **New request** under **My requests**. Review your entries before submitting. The request details show the reference, status, devices, and activity. You can cancel your own pending or accepted request there.
 
+Phase 8 adds **Center requests** for recycling center staff. Open an incoming request to accept it or reject it with a reason. Once accepted, confirm a pickup or drop-off date and add any center instructions. Users can see the confirmed date and instructions under **My requests**. Staff can cancel a scheduled handover after coordinating with the user and recording a reason. A suspended center can resolve pending or scheduled requests through rejection or coordinated cancellation.
+
 API clients include a UUID in the `Idempotency-Key` header on `POST /api/requests`. Reuse that key when retrying the same submission. Use a new key for a different request.
 
 To include the MongoDB workflow test, set `MONGODB_TEST_URI` to a separate test database named `secondcircuit_test` before running Maven tests. The test uses and removes its own fixtures.
