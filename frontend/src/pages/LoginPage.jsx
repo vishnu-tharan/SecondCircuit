@@ -11,7 +11,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const returnPath = location.state?.from;
   const accountPages = ['/profile', '/center-application', '/center-profile', '/center-requests',
-    '/admin/centers', '/admin/users', '/requests', '/requests/new'];
+    '/admin/centers', '/admin/users', '/requests', '/requests/new', '/contribution'];
   const requestDetails = /^\/requests\/[a-z0-9-]+$/i.test(returnPath ?? '');
   const destination = accountPages.includes(returnPath) || requestDetails
     ? { pathname: returnPath, search: location.state?.query ?? '' }

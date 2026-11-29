@@ -2,8 +2,11 @@ import {
   ArrowDown, ArrowRight, BatteryCharging, Cable, Cpu, Keyboard, Laptop,
   Monitor, PackageCheck, Printer, Recycle, Router, Server, Smartphone,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import api from '../api.js';
 import electronicsReuse from '../assets/electronics-reuse.webp';
+import { formatWeight, StatisticsGrid } from './DashboardPage.jsx';
 
 const recyclingSteps = [
   { icon: Laptop, title: 'Sort your devices', description: 'List what you have and note which devices still work.' },
@@ -25,6 +28,17 @@ const deviceCategories = [
 ];
 
 export default function HomePage() {
+  const [view, setView] = useState({ kind: 'loading' });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/api/impact', { signal: controller.signal })
+      .then(({ data }) => setView({ kind: 'ready', data }))
+      .catch(() => { if (!controller.signal.aborted) setView({ kind: 'error' }); });
+    return () => controller.abort();
+  }, []);
+
+  const impact = view.data?.impact;
   return (
     <main className="page-width public-main">
       <section className="hero" aria-labelledby="home-heading">
@@ -66,6 +80,18 @@ export default function HomePage() {
             <li key={label}><Icon size={21} aria-hidden="true" /> {label}</li>
           ))}
         </ul>
+      </section>
+
+      <section className="public-section" aria-labelledby="community-impact-heading">
+        <h2 id="community-impact-heading">Community impact</h2>
+        {view.kind === 'loading' && <p role="status">Loading community totals.</p>}
+        {view.kind === 'error' && <p>Community totals are temporarily unavailable.</p>}
+        {impact && <StatisticsGrid items={[
+          ['Approved active centers', view.data.approvedActiveCenters], ['Completed requests', impact.completedRequests],
+          ['Devices received', impact.devicesReceived], ['Devices repaired', impact.devicesRepaired],
+          ['Devices reused', impact.devicesReused], ['Devices recycled', impact.devicesRecycled],
+          ['Confirmed recycled weight', formatWeight(impact.confirmedRecycledWeightKg)],
+        ]} />}
       </section>
     </main>
   );

@@ -20,6 +20,8 @@ Phase 8 adds **Center requests** for recycling center staff. Open an incoming re
 
 Phase 9 adds receipt and processing to **Center requests**. Record each device's actual quantity and measured weight at handover, and explain any quantity difference. Start processing to save one or more outcomes for each received device entry. The total outcome quantity must cover every received item before completion, and the total outcome weight for each entry must stay within its measured weight. Completed records remain available to the requester and assigned center staff.
 
+Phase 10 adds role-based **Dashboard** statistics, **My contribution**, and public community impact totals. Received quantities and measured weights include confirmed handovers. Outcome totals come from completed requests. Confirmed recycled weight uses the measured weights recorded against recycling outcomes. Transfers for treatment appear separately in contribution totals.
+
 API clients include a UUID in the `Idempotency-Key` header on `POST /api/requests`. Reuse that key when retrying the same submission. Use a new key for a different request.
 
 To include the MongoDB workflow test, set `MONGODB_TEST_URI` to a separate test database named `secondcircuit_test` before running Maven tests. The test uses and removes its own fixtures.

@@ -10,6 +10,7 @@ import com.secondcircuit.repository.CollectionRequestRepository;
 import com.secondcircuit.repository.RecyclingCenterRepository;
 import com.secondcircuit.repository.UserRepository;
 import com.secondcircuit.service.CollectionRequestService;
+import com.secondcircuit.service.DashboardService;
 import com.secondcircuit.service.UserService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -56,6 +57,8 @@ class MongoWorkflowIntegrationTest {
     private RecyclingCenterRepository centers;
     @Autowired
     private UserRepository userRepository;
+    @Autowired
+    private DashboardService dashboards;
 
     @Test
     void concurrentRetriesCreateOneRequestAndCompletionPersistsWithActivity() throws Exception {
@@ -116,6 +119,11 @@ class MongoWorkflowIntegrationTest {
             assertThat(latest.devices().getFirst().measuredWeightKg()).isEqualByComparingTo("2.05");
             assertThat(latest.devices().getFirst().processingOutcomes().getFirst().outcomeType())
                     .isEqualTo(CollectionRequest.OutcomeType.RECYCLED);
+            var personal = dashboards.dashboard(user.id(), false);
+            var centerTotals = dashboards.dashboard(operator.id(), false);
+            assertThat(personal.impact()).isEqualTo(centerTotals.impact());
+            assertThat(personal.impact().devicesReceived()).isEqualTo(1);
+            assertThat(personal.impact().confirmedRecycledWeightKg()).isEqualByComparingTo("2.05");
             assertThat(latest.activityHistory()).extracting(CollectionRequest.Activity::action)
                     .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.ACCEPTED,
                             CollectionRequest.Action.SCHEDULED, CollectionRequest.Action.RECEIVED,

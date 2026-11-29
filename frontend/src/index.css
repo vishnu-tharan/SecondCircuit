@@ -414,6 +414,62 @@ button.primary-link {
   margin-bottom: 1rem;
 }
 
+.statistics-panel {
+  width: min(100%, 65rem);
+}
+
+.statistics-section {
+  margin-top: 1.5rem;
+}
+
+.statistics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.65rem;
+  margin: 0.85rem 0;
+}
+
+.statistic {
+  min-width: 0;
+  padding: 0.85rem;
+  border-radius: 0.65rem;
+  background: var(--soft-green);
+  overflow-wrap: anywhere;
+}
+
+.statistic dt {
+  color: var(--forest);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.statistic dd {
+  margin: 0.3rem 0 0;
+  color: var(--forest);
+  font-size: 1.5rem;
+  font-weight: 750;
+}
+
+.outcome-breakdown {
+  display: grid;
+  gap: 0.8rem;
+  list-style: none;
+  padding: 0;
+  max-width: 30rem;
+}
+
+.outcome-breakdown li div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.outcome-breakdown meter {
+  width: 100%;
+  height: 0.95rem;
+  accent-color: var(--forest);
+}
+
 .account-form textarea {
   resize: vertical;
 }

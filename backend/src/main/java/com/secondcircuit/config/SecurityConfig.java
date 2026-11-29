@@ -35,7 +35,7 @@ public class SecurityConfig {
         return http.authenticationProvider(provider)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/health", "/api/auth/csrf", "/api/categories").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/health", "/api/auth/csrf", "/api/categories", "/api/impact").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/login", "/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/centers/apply").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/centers/my-center").hasAnyRole("USER", "CENTER_STAFF")

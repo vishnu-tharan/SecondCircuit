@@ -25,6 +25,10 @@ export function formatRequestTimestamp(timestamp) {
   return timestampFormat.format(new Date(timestamp));
 }
 
+export function requestActionLabel(action) {
+  return actions[action] ?? action;
+}
+
 export default function RequestTimeline({ events }) {
   return (
     <section aria-labelledby="request-timeline-heading">
@@ -32,7 +36,7 @@ export default function RequestTimeline({ events }) {
       <ol className="request-timeline">
         {events.map((event, index) => (
           <li key={`${event.timestamp}-${index}`}>
-            <strong>{actions[event.action] ?? event.action}</strong>
+            <strong>{requestActionLabel(event.action)}</strong>
             <p><time dateTime={event.timestamp}>{formatRequestTimestamp(event.timestamp)}</time> · {event.performedByName}</p>
             {event.notes && <p>{event.notes}</p>}
           </li>

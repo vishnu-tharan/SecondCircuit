@@ -11,6 +11,7 @@ import CenterApplicationPage from './pages/CenterApplicationPage.jsx';
 import CenterDetailsPage from './pages/CenterDetailsPage.jsx';
 import CenterProfilePage from './pages/CenterProfilePage.jsx';
 import CentersPage from './pages/CentersPage.jsx';
+import ContributionPage from './pages/ContributionPage.jsx';
 import CreateRequestPage from './pages/CreateRequestPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import HomePage from './pages/HomePage.jsx';
@@ -45,6 +46,7 @@ export default function App() {
               <Route element={<ProtectedRoute roles={['USER', 'CENTER_STAFF']} />}>
                 <Route path="/center-application" element={<CenterApplicationPage />} />
                 <Route path="/requests" element={<RequestsPage />} />
+                <Route path="/contribution" element={<ContributionPage />} />
                 <Route path="/requests/:id" element={<RequestDetailsPage />} />
               </Route>
               <Route element={<ProtectedRoute roles={['CENTER_STAFF']} />}>
