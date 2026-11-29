@@ -69,6 +69,11 @@ public class AdminController {
         return centers.suspend(id, reviewer.getName());
     }
 
+    @PatchMapping("/centers/{id}/reactivate")
+    public CenterDtos.Review reactivate(@PathVariable String id, Authentication reviewer) {
+        return centers.reactivate(id, reviewer.getName());
+    }
+
     private static PageRequest pageRequest(int page, Sort sort) {
         if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Choose a valid page.");

@@ -46,6 +46,12 @@ public final class UserDtos {
         }
     }
 
+    public record PasswordChange(
+            @NotBlank @Size(max = 72) String currentPassword,
+            @NotBlank @Size(min = 10, max = 72) String newPassword,
+            @NotBlank @Size(max = 72) String confirmPassword) {
+    }
+
     public record Profile(String id, String name, String email, String phone, String district,
             String town, User.Role role) {
 

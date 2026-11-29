@@ -7,10 +7,24 @@ const decisionMessages = {
   approve: 'Center approved.',
   reject: 'Application rejected.',
   suspend: 'Center suspended.',
+  reactivate: 'Center reactivated.',
 };
 
+const serviceNames = {
+  REPAIR: 'Repair',
+  REUSE: 'Reuse',
+  RECYCLING: 'Recycling',
+  TRANSFER_FOR_TREATMENT: 'Transfer for specialized treatment',
+};
+
+function formatLabel(value) {
+  if (serviceNames[value]) return serviceNames[value];
+  const label = value.toLowerCase().replaceAll('_', ' ');
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 function listNames(values) {
-  return values.map((value) => value.toLowerCase().replaceAll('_', ' ')).join(', ');
+  return values.map(formatLabel).join(', ');
 }
 
 function ReviewDetails({ review, busy, decide }) {
@@ -62,6 +76,11 @@ function ReviewDetails({ review, busy, decide }) {
       {center.verificationStatus === 'APPROVED' && center.active && (
         <button className="secondary-button" type="button" disabled={busy} onClick={() => decide(center, 'suspend')}>
           Suspend center
+        </button>
+      )}
+      {center.verificationStatus === 'SUSPENDED' && (
+        <button className="primary-link" type="button" disabled={busy} onClick={() => decide(center, 'reactivate')}>
+          Reactivate center
         </button>
       )}
     </details>

@@ -82,9 +82,26 @@ Sign in at `/sign-in` to confirm the account works. After stopping the backend, 
 
 ## Screenshots
 
-The screenshots below show each page and role workflow using sample Sri Lankan data.
+A few highlights from the running application (using sample Sri Lankan data):
 
-### Public pages
+**Home page** — Introduces SecondCircuit, explains how handover works, and shows live community impact totals.
+
+![Home page](screenshots/21-home-page.png)
+
+**Recycling centers directory** — Lets visitors search approved centers by name, district, town, device category, or collection method.
+
+![Recycling centers directory](screenshots/06-centers-directory.png)
+
+**My contribution** — Summarizes devices handed over, confirmed recycled weight, and the outcome breakdown.
+
+![My contribution](screenshots/19-user-contribution.png)
+
+**Administrator dashboard** — Shows platform-wide user counts, center counts, request totals, and overall impact.
+
+![Administrator dashboard](screenshots/24-admin-dashboard.png)
+
+<details>
+<summary>View all public pages (5 screenshots)</summary>
 
 **Home page** — Introduces SecondCircuit, explains how handover works, and shows live community impact totals.
 
@@ -106,7 +123,10 @@ The screenshots below show each page and role workflow using sample Sri Lankan d
 
 ![Responsible recycling guide](screenshots/23-recycling-guide-page.png)
 
-### Account and center application
+</details>
+
+<details>
+<summary>View account and center application pages (4 screenshots)</summary>
 
 **Create an account** — Regular users register with their name, email, phone number, district, town, and password.
 
@@ -124,7 +144,10 @@ The screenshots below show each page and role workflow using sample Sri Lankan d
 
 ![Pending application status](screenshots/04-center-application-pending.png)
 
-### User workflow
+</details>
+
+<details>
+<summary>View user workflow pages (7 screenshots)</summary>
 
 **User dashboard** — Shows the user's request counts, active requests, and personal environmental contribution.
 
@@ -150,11 +173,14 @@ The screenshots below show each page and role workflow using sample Sri Lankan d
 
 ![My contribution](screenshots/19-user-contribution.png)
 
-**User profile** — Allows the signed-in user to view their email and update their contact details.
+**User profile** — Allows the signed-in user to view their email, update contact details, and change their password.
 
 ![User profile](screenshots/20-user-profile.png)
 
-### Center staff workflow
+</details>
+
+<details>
+<summary>View center staff workflow pages (6 screenshots)</summary>
 
 **Recycling center dashboard** — Shows incoming, scheduled, and completed request counts along with center impact totals.
 
@@ -180,13 +206,16 @@ The screenshots below show each page and role workflow using sample Sri Lankan d
 
 ![Center profile](screenshots/15-staff-center-profile.png)
 
-### Administrator workflow
+</details>
+
+<details>
+<summary>View administrator workflow pages (4 screenshots)</summary>
 
 **Administrator dashboard** — Shows platform-wide user counts, center counts, request totals, and overall impact.
 
 ![Administrator dashboard](screenshots/24-admin-dashboard.png)
 
-**Review recycling centers** — Administrators inspect center applications and approve, reject, or suspend centers.
+**Review recycling centers** — Administrators inspect center applications and approve, reject, suspend, or reactivate centers.
 
 ![Review recycling centers](screenshots/05-admin-centers-review.png)
 
@@ -197,6 +226,8 @@ The screenshots below show each page and role workflow using sample Sri Lankan d
 **User accounts** — Lets administrators search user accounts and activate or deactivate access.
 
 ![User accounts](screenshots/26-admin-users.png)
+
+</details>
 
 ## Architecture and data
 
@@ -215,14 +246,14 @@ The [frontend](frontend/) is a React single-page app written in JavaScript and b
 | `GET /api/health`, `GET /api/impact`, `GET /api/categories` | Public database health, community figures and supported device categories. |
 | `GET /api/centers`, `GET /api/centers/{id}` | Public center directory and details. Directory filters are `search`, `district`, `town`, `category`, `method` and `page`. |
 | `GET /api/auth/csrf`, `POST /api/auth/register`, `POST /login`, `POST /logout`, `GET /api/auth/me` | Fetch a CSRF token, register, open or close a session and view the current account. |
-| `GET /api/users/profile`, `PUT /api/users/profile` | Read or update your profile. |
+| `GET /api/users/profile`, `PUT /api/users/profile`, `PUT /api/users/password` | Read or update your profile and change your password. |
 | `POST /api/centers/apply`, `GET /api/centers/my-center`, `PUT /api/centers/my-center` | Apply to operate a center, check your application and update contact details as center staff. |
 | `POST /api/requests`, `GET /api/requests`, `GET /api/requests/{id}` | Create, list and view requests within the caller's role and ownership permissions. List parameters include `page`, `assigned`, `status`, `search`, `from` and `to`. |
 | `PATCH /api/requests/{id}/accept`, `/reject`, `/schedule`, `/receive`, `/processing`, `/complete` | Advance or reject a request as assigned center staff. Each suffix uses the same `/api/requests/{id}` prefix. |
 | `PATCH /api/requests/{id}/cancel`, `PUT /api/requests/{id}/outcomes` | Cancel an eligible request or save outcomes while it is processing. Only assigned staff can save outcomes. |
 | `GET /api/dashboard` | View dashboard statistics for your role. Use `personal=true` for your own request activity and contribution. |
 | `GET /api/admin/users`, `PATCH /api/admin/users/{id}/status` | Search accounts and manage activation as an administrator. |
-| `GET /api/admin/centers`, `PATCH /api/admin/centers/{id}/approve`, `/reject`, `/suspend` | Review center applications and record verification decisions as an administrator. The action suffixes use the `/api/admin/centers/{id}` prefix. |
+| `GET /api/admin/centers`, `PATCH /api/admin/centers/{id}/approve`, `/reject`, `/suspend`, `/reactivate` | Review center applications and manage center status as an administrator. The action suffixes use the `/api/admin/centers/{id}` prefix. |
 
 API clients keep the HTTP-only session cookie and send the CSRF token from `GET /api/auth/csrf` in the returned `headerName` for write requests. Get a fresh token after signing in or signing out. `POST /login` expects form-encoded `email` and `password`. Sessions expire after 30 minutes of inactivity.
 

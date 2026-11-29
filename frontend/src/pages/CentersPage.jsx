@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import api, { errorMessage } from '../api.js';
 import CenterCard from '../components/CenterCard.jsx';
+import { sriLankaDistricts } from '../districts.js';
 
 export default function CentersPage() {
   const [filters, setFilters] = useSearchParams();
@@ -62,7 +63,12 @@ export default function CentersPage() {
 
       <form key={search} className="account-form directory-filters" onSubmit={searchCenters}>
         <label>Center name<input name="search" type="search" maxLength={120} defaultValue={filters.get('search') ?? ''} /></label>
-        <label>District<input name="district" maxLength={80} defaultValue={filters.get('district') ?? ''} /></label>
+        <label>District
+          <select name="district" defaultValue={filters.get('district') ?? ''}>
+            <option value="">All districts</option>
+            {sriLankaDistricts.map((district) => <option key={district} value={district}>{district}</option>)}
+          </select>
+        </label>
         <label>Town<input name="town" maxLength={100} defaultValue={filters.get('town') ?? ''} /></label>
         <label>Device category
           <select key={categories.length} name="category" defaultValue={filters.get('category') ?? ''}>

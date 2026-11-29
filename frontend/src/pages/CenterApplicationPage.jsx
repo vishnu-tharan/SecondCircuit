@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api, { errorMessage, sendWithCsrf } from '../api.js';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { sriLankaDistricts } from '../districts.js';
 
 const centerFields = [
   { name: 'name', label: 'Center name', maxLength: 120 },
@@ -185,8 +186,15 @@ export default function CenterApplicationPage() {
               {centerFields.map(({ name, label, type, maxLength, placeholder }) => (
                 <label key={name}>
                   {label}
-                  <input name={name} type={type ?? 'text'} maxLength={maxLength} placeholder={placeholder}
-                    aria-invalid={Boolean(fieldErrors[name])} required />
+                  {name === 'district' ? (
+                    <select name={name} defaultValue="" aria-invalid={Boolean(fieldErrors[name])} required>
+                      <option value="" disabled>Select a district</option>
+                      {sriLankaDistricts.map((district) => <option key={district} value={district}>{district}</option>)}
+                    </select>
+                  ) : (
+                    <input name={name} type={type ?? 'text'} maxLength={maxLength} placeholder={placeholder}
+                      aria-invalid={Boolean(fieldErrors[name])} required />
+                  )}
                   {fieldErrors[name] && <span className="field-error">{fieldErrors[name]}</span>}
                 </label>
               ))}

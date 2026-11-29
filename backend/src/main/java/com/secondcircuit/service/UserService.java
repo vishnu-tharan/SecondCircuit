@@ -95,6 +95,24 @@ public class UserService implements UserDetailsService {
         return UserDtos.Profile.from(user, effectiveRole(user));
     }
 
+    public void changePassword(String id, UserDtos.PasswordChange input) {
+        validatePassword(input.newPassword());
+        if (!input.newPassword().equals(input.confirmPassword())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The new passwords do not match.");
+        }
+        User user = findActiveAccount(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Please sign in again."));
+        if (!passwordEncoder.matches(input.currentPassword(), user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The current password is incorrect.");
+        }
+        Query query = Query.query(Criteria.where("id").is(id).and("active").is(true));
+        Update update = new Update().set("passwordHash", passwordEncoder.encode(input.newPassword()))
+                .set("updatedAt", Instant.now());
+        if (mongo.updateFirst(query, update, User.class).getMatchedCount() == 0) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Please sign in again.");
+        }
+    }
+
     public User.Role effectiveRole(User user) {
         if (user.getRole() == User.Role.CENTER_STAFF) {
             return centers.findByOwnerId(user.getId()).filter(RecyclingCenter::allowsOperatorAccess)

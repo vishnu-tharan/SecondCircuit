@@ -148,6 +148,20 @@ class AdminControllerTest {
     }
 
     @Test
+    void reactivatesASuspendedCenterWhenTheOperatorIsActive() throws Exception {
+        RecyclingCenter center = pendingCenter();
+        center.recordDecision(VerificationStatus.SUSPENDED, ADMIN, null);
+        when(centers.findById("center-id")).thenReturn(Optional.of(center));
+        when(centers.save(center)).thenReturn(center);
+
+        mvc.perform(patch(CENTER + "/reactivate").with(user(ADMIN).roles("ADMIN")).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.center.verificationStatus").value("APPROVED"))
+                .andExpect(jsonPath("$.center.active").value(true));
+        verify(users).grantCenterStaff(OWNER);
+    }
+
+    @Test
     void rejectsOverflowingPageNumbersOnAdminLists() throws Exception {
         mvc.perform(get("/api/admin/users").param("page", "200000000").with(user(ADMIN).roles("ADMIN")))
                 .andExpect(status().isBadRequest());

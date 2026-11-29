@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { errorMessage, sendWithCsrf } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { sriLankaDistricts } from '../districts.js';
 
 export default function RegisterPage() {
   const { user, status } = useAuth();
@@ -50,8 +51,13 @@ export default function RegisterPage() {
           <label>Phone number<input name="phone" type="tel" autoComplete="tel" maxLength={25} required />
             {fieldErrors.phone && <span className="field-error">{fieldErrors.phone}</span>}</label>
           <div className="form-row">
-            <label>District<input name="district" autoComplete="address-level1" maxLength={80} required />
-              {fieldErrors.district && <span className="field-error">{fieldErrors.district}</span>}</label>
+            <label>District
+              <select name="district" defaultValue="" required>
+                <option value="" disabled>Select a district</option>
+                {sriLankaDistricts.map((district) => <option key={district} value={district}>{district}</option>)}
+              </select>
+              {fieldErrors.district && <span className="field-error">{fieldErrors.district}</span>}
+            </label>
             <label>Town<input name="town" autoComplete="address-level2" maxLength={100} required />
               {fieldErrors.town && <span className="field-error">{fieldErrors.town}</span>}</label>
           </div>

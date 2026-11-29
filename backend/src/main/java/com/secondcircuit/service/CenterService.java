@@ -166,6 +166,25 @@ public class CenterService {
         return CenterDtos.Review.from(centers.save(center));
     }
 
+    public CenterDtos.Review reactivate(String id, String reviewerId) {
+        RecyclingCenter center = findCenter(id);
+        if (center.getVerificationStatus() == VerificationStatus.APPROVED && center.isActive()) {
+            return CenterDtos.Review.from(center);
+        }
+        if (center.getVerificationStatus() != VerificationStatus.SUSPENDED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only suspended centers can be reactivated.");
+        }
+        users.findActiveAccount(center.getOwnerId())
+                .filter(owner -> owner.getRole() == User.Role.USER || owner.getRole() == User.Role.CENTER_STAFF)
+                .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT,
+                        "The operator must have an active account before reactivating this center."));
+        center.recordDecision(VerificationStatus.APPROVED, reviewerId, null);
+        center = centers.save(center);
+        users.grantCenterStaff(center.getOwnerId());
+        center.activate();
+        return CenterDtos.Review.from(centers.save(center));
+    }
+
     private RecyclingCenter findOwnedCenter(String ownerId) {
         return centers.findByOwnerId(ownerId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "You have not submitted an application."));
