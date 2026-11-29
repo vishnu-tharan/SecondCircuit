@@ -12,6 +12,7 @@ import com.secondcircuit.repository.RecyclingCenterRepository;
 import com.secondcircuit.service.CollectionRequestService;
 import com.secondcircuit.service.UserService;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -23,19 +24,19 @@ import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
 import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
 import org.springframework.data.mongodb.core.convert.NoOpDbRefResolver;
 import org.springframework.data.mongodb.core.index.IndexOperations;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -195,11 +196,14 @@ class CollectionRequestServiceTest {
     @Test
     void listsOnlyOwnerRequestsAndProtectsPrivateDetails() throws Exception {
         var request = savedRequest();
-        when(requests.findByUserId(eq(OWNER), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(request)));
+        when(mongo.find(any(Query.class), eq(CollectionRequest.class))).thenReturn(List.of(request));
         when(requests.findByIdAndUserId(ID, OWNER)).thenReturn(Optional.of(request));
         mvc.perform(get("/api/requests")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/requests").with(account(OWNER))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value(ID)).andExpect(jsonPath("$.items[0].collectionAddress").doesNotExist());
+        var query = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).find(query.capture(), eq(CollectionRequest.class));
+        assertThat(query.getValue().getQueryObject()).containsEntry("userId", OWNER);
         mvc.perform(get("/api/requests/" + ID).with(account("different-account"))).andExpect(status().isNotFound());
         mvc.perform(cancellation().with(account("different-account")).with(csrf())).andExpect(status().isNotFound());
         mvc.perform(get("/api/requests/" + ID).with(account(OWNER))).andExpect(status().isOk());
@@ -315,14 +319,17 @@ class CollectionRequestServiceTest {
     void listsAssignedRequestsAndPreventsCenterAndUserOverreach() throws Exception {
         var request = savedRequest();
         assign(request, approvedCenter(true, true));
-        when(requests.findByCenterIdAndStatus(eq("center-1"), eq(CollectionRequest.Status.PENDING), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(request)));
+        when(mongo.find(any(Query.class), eq(CollectionRequest.class))).thenReturn(List.of(request));
         var staff = account(OPERATOR, User.Role.CENTER_STAFF);
         var owner = account(OWNER);
 
         mvc.perform(get("/api/requests").param("assigned", "true").param("status", "PENDING").with(staff))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value(ID))
                 .andExpect(jsonPath("$.items[0].collectionAddress").doesNotExist());
+        var query = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).find(query.capture(), eq(CollectionRequest.class));
+        assertThat(query.getValue().getQueryObject()).containsEntry("centerId", "center-1")
+                .containsEntry("status", CollectionRequest.Status.PENDING);
         mvc.perform(get("/api/requests").param("assigned", "true").with(owner)).andExpect(status().isForbidden());
         mvc.perform(action("accept").with(owner).with(csrf())).andExpect(status().isForbidden());
 
@@ -333,6 +340,50 @@ class CollectionRequestServiceTest {
         mvc.perform(get("/api/requests/" + ID).with(otherStaff)).andExpect(status().isNotFound());
         mvc.perform(action("accept").with(otherStaff).with(csrf())).andExpect(status().isNotFound());
         verify(requests, never()).save(any(CollectionRequest.class));
+    }
+
+    @Test
+    void combinesLiteralSearchWithStatusAndInclusiveColomboDatesBeforePagination() throws Exception {
+        when(mongo.count(any(Query.class), eq(CollectionRequest.class))).thenReturn(21L);
+        when(mongo.find(any(Query.class), eq(CollectionRequest.class))).thenReturn(List.of(savedRequest()));
+        mvc.perform(get("/api/requests").with(account(OWNER)).param("search", "SC.*")
+                .param("status", "COMPLETED").param("from", "2026-11-29").param("to", "2026-11-29").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.totalPages").value(2));
+
+        var count = ArgumentCaptor.forClass(Query.class);
+        var page = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).count(count.capture(), eq(CollectionRequest.class));
+        verify(mongo).find(page.capture(), eq(CollectionRequest.class));
+        Document filters = count.getValue().getQueryObject();
+        assertThat(filters).containsEntry("userId", OWNER).containsEntry("status", CollectionRequest.Status.COMPLETED);
+        assertThat(filters.get("createdAt", Document.class))
+                .containsEntry("$gte", Instant.parse("2026-11-28T18:30:00Z"))
+                .containsEntry("$lt", Instant.parse("2026-11-29T18:30:00Z"));
+        var term = (java.util.regex.Pattern) filters.getList("$or", Document.class).getFirst().get("requestNumber");
+        assertThat(term.matcher("sc.*").find()).isTrue();
+        assertThat(term.matcher("SC-2026").find()).isFalse();
+        assertThat(page.getValue().getQueryObject()).isEqualTo(filters);
+        assertThat(page.getValue().getSkip()).isEqualTo(12);
+    }
+
+    @Test
+    void rejectsInvalidSearchDatesAndLetsAdminsReviewRequestsWithoutChangingThem() throws Exception {
+        var admin = account("reviewer", User.Role.ADMIN);
+        when(requests.findById(ID)).thenReturn(Optional.of(savedRequest()));
+        mvc.perform(get("/api/requests").with(admin).param("from", "2026-11-30").param("to", "2026-11-29"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("The end date must be on or after the start date."));
+        mvc.perform(get("/api/requests").with(admin).param("search", "x".repeat(101))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/requests").with(admin)).andExpect(status().isOk());
+        var scope = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).find(scope.capture(), eq(CollectionRequest.class));
+        assertThat(scope.getValue().getQueryObject()).isEmpty();
+        mvc.perform(get("/api/requests/" + ID).with(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canCancel").value(false))
+                .andExpect(jsonPath("$.staffActions").isEmpty())
+                .andExpect(jsonPath("$.collectionAddress").doesNotExist())
+                .andExpect(jsonPath("$.contactPhone").doesNotExist());
+        mvc.perform(action("accept").with(admin).with(csrf())).andExpect(status().isForbidden());
     }
 
     @Test

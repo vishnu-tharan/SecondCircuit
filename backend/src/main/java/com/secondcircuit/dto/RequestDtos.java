@@ -148,6 +148,9 @@ public final class RequestDtos {
     public record RequestPage(List<Summary> items, int page, int totalPages) {
     }
 
+    public record Filters(String search, Status status, LocalDate from, LocalDate to) {
+    }
+
     private static String clean(String text) {
         return text == null || text.isBlank() ? null : text.strip();
     }

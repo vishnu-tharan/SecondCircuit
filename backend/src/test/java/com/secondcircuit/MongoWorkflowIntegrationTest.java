@@ -90,7 +90,10 @@ class MongoWorkflowIntegrationTest {
             String id = one.request().summary().id();
             assertThat(id).isNotBlank().isEqualTo(two.request().summary().id());
             assertThat(List.of(one.created(), two.created())).containsExactlyInAnyOrder(true, false);
-            assertThat(service.list(user.id(), 0).items()).hasSize(1);
+            LocalDate submittedOn = one.request().summary().createdAt().atZone(ZoneId.of("Asia/Colombo")).toLocalDate();
+            var filter = new RequestDtos.Filters(one.request().summary().requestNumber().toLowerCase(java.util.Locale.ROOT),
+                    CollectionRequest.Status.PENDING, submittedOn, submittedOn);
+            assertThat(service.list(user.id(), 0, filter).items()).extracting(RequestDtos.Summary::id).containsExactly(id);
 
             CollectionRequest stale = requests.findById(id).orElseThrow();
             assertThat(stale.getDevices().getFirst().estimatedWeightKg()).isEqualByComparingTo("2.125");

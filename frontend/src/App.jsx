@@ -56,6 +56,8 @@ export default function App() {
               <Route element={<ProtectedRoute roles={['ADMIN']} />}>
                 <Route path="/admin/centers" element={<AdminCentersPage />} />
                 <Route path="/admin/users" element={<AdminUsersPage />} />
+                <Route path="/admin/requests" element={<RequestsPage admin />} />
+                <Route path="/admin/requests/:id" element={<RequestDetailsPage admin />} />
               </Route>
             </Route>
           </Route>

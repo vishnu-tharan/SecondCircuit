@@ -11,7 +11,7 @@ function formatLabel(code) {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-export default function RequestDetailsPage() {
+export default function RequestDetailsPage({ admin = false }) {
   const { id } = useParams();
   const { state } = useLocation();
   const { refreshSession } = useAuth();
@@ -32,14 +32,14 @@ export default function RequestDetailsPage() {
 
   const request = view.request;
   const summary = request?.summary;
-  const back = request?.assignedToCenter
-    ? { pathname: '/center-requests', search: state?.centerRequestsQuery ?? '?status=ALL' }
-    : '/requests';
+  const centerList = state?.requestList?.pathname === '/center-requests' || request?.assignedToCenter;
+  const defaultBack = admin ? '/admin/requests' : centerList ? '/center-requests' : '/requests';
+  const back = state?.requestList ?? { pathname: defaultBack, search: centerList ? '?status=ALL' : '' };
 
   return (
     <section className="account-panel application-panel" aria-labelledby="request-details-heading">
       <Link className="text-link directory-back" to={back}>
-        {request?.assignedToCenter ? 'Back to center requests' : 'Back to my requests'}
+        {admin ? 'Back to all requests' : centerList ? 'Back to center requests' : 'Back to my requests'}
       </Link>
       <div className="request-heading">
         <h1 id="request-details-heading">{summary?.requestNumber ?? 'Collection request'}</h1>
@@ -51,6 +51,7 @@ export default function RequestDetailsPage() {
         <>
           {state?.submitted && summary.status === 'PENDING' && <p className="form-success" role="status">Collection request submitted.</p>}
           <dl className="application-details">
+            <div><dt>Submitted</dt><dd><time dateTime={summary.createdAt}>{formatRequestTimestamp(summary.createdAt)}</time></dd></div>
             <div><dt>Recycling center</dt><dd>{summary.centerName}</dd></div>
             <div><dt>Method</dt><dd>{summary.collectionMethod === 'PICKUP' ? 'Pickup' : 'Drop-off'}</dd></div>
             <div><dt>Preferred date</dt><dd><time dateTime={summary.preferredDate}>{summary.preferredDate}</time></dd></div>
@@ -64,7 +65,7 @@ export default function RequestDetailsPage() {
             {request.rejectionReason && <div><dt>Rejection reason</dt><dd>{request.rejectionReason}</dd></div>}
             {request.cancellationReason && <div><dt>Cancellation reason</dt><dd>{request.cancellationReason}</dd></div>}
           </dl>
-          {!request.assignedToCenter && summary.status === 'SCHEDULED' && (
+          {!admin && !request.assignedToCenter && summary.status === 'SCHEDULED' && (
             <p>Contact the center to coordinate a cancellation.
               {request.centerPhone && <> <a href={`tel:${request.centerPhone.replace(/[^0-9+]/g, '')}`}>{request.centerPhone}</a></>}
             </p>
@@ -100,7 +101,7 @@ export default function RequestDetailsPage() {
             ))}
           </ul>
           <RequestTimeline events={request.activityHistory} />
-          <RequestActions key={summary.id} request={request} onUpdate={(updated) => setView({ kind: 'ready', request: updated })} />
+          {!admin && <RequestActions key={summary.id} request={request} onUpdate={(updated) => setView({ kind: 'ready', request: updated })} />}
         </>
       )}
     </section>

@@ -1,3 +1,5 @@
+import { requestStatusLabels } from './StatusBadge.jsx';
+
 const collectionZone = 'Asia/Colombo';
 const timestampFormat = new Intl.DateTimeFormat('en-LK', { dateStyle: 'medium', timeStyle: 'short', timeZone: collectionZone });
 const dayFormat = new Intl.DateTimeFormat('en', {
@@ -29,14 +31,18 @@ export function requestActionLabel(action) {
   return actions[action] ?? action;
 }
 
-export default function RequestTimeline({ events }) {
+export default function RequestTimeline({ events = [] }) {
   return (
     <section aria-labelledby="request-timeline-heading">
-      <h2 id="request-timeline-heading">Activity</h2>
+      <h2 id="request-timeline-heading">Request history</h2>
+      {events.length === 0 && <p>No activity has been recorded.</p>}
       <ol className="request-timeline">
         {events.map((event, index) => (
           <li key={`${event.timestamp}-${index}`}>
             <strong>{requestActionLabel(event.action)}</strong>
+            {event.previousStatus && event.previousStatus !== event.newStatus && (
+              <p>From {requestStatusLabels[event.previousStatus]} to {requestStatusLabels[event.newStatus]}</p>
+            )}
             <p><time dateTime={event.timestamp}>{formatRequestTimestamp(event.timestamp)}</time> · {event.performedByName}</p>
             {event.notes && <p>{event.notes}</p>}
           </li>

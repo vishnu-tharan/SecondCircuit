@@ -42,7 +42,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/centers", "/api/centers/{id}").permitAll()
                         .requestMatchers(HttpMethod.PUT, "/api/centers/my-center").hasRole("CENTER_STAFF")
                         .requestMatchers(HttpMethod.POST, "/api/requests").hasRole("USER")
-                        .requestMatchers(HttpMethod.GET, "/api/requests", "/api/requests/{id}").hasAnyRole("USER", "CENTER_STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/requests", "/api/requests/{id}").hasAnyRole("USER", "CENTER_STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/requests/{id}/accept", "/api/requests/{id}/reject",
                                 "/api/requests/{id}/schedule", "/api/requests/{id}/receive", "/api/requests/{id}/processing",
                                 "/api/requests/{id}/complete").hasRole("CENTER_STAFF")

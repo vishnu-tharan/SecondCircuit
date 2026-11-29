@@ -24,12 +24,15 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -92,16 +95,55 @@ public class CollectionRequestService {
         throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Could not assign a request reference. Try again.");
     }
 
-    public RequestDtos.RequestPage list(String userId, int page) {
-        return pageOf(requests.findByUserId(userId, requestPage(page)));
+    public RequestDtos.RequestPage list(String userId, int page, RequestDtos.Filters filters) {
+        return search(page, filters, Criteria.where("userId").is(userId));
     }
 
-    public RequestDtos.RequestPage listAssigned(String operatorId, int page, Status status) {
+    public RequestDtos.RequestPage listAssigned(String operatorId, int page, RequestDtos.Filters filters) {
         RecyclingCenter center = operatorCenter(operatorId);
+        return search(page, filters, Criteria.where("centerId").is(center.getId()));
+    }
+
+    public RequestDtos.RequestPage listForReview(int page, RequestDtos.Filters filters) {
+        return search(page, filters, null);
+    }
+
+    private RequestDtos.RequestPage search(int page, RequestDtos.Filters filters, Criteria scope) {
         PageRequest paging = requestPage(page);
-        var records = status == null ? requests.findByCenterId(center.getId(), paging)
-                : requests.findByCenterIdAndStatus(center.getId(), status, paging);
-        return pageOf(records);
+        String search = filters.search().strip();
+        if (search.length() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Search using 100 characters or fewer.");
+        }
+        if (outsideCalendar(filters.from()) || outsideCalendar(filters.to())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Choose dates with a four-digit year.");
+        }
+        if (filters.from() != null && filters.to() != null && filters.from().isAfter(filters.to())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The end date must be on or after the start date.");
+        }
+
+        var query = new Query();
+        if (scope != null) query.addCriteria(scope);
+        if (filters.status() != null) query.addCriteria(Criteria.where("status").is(filters.status()));
+        if (!search.isEmpty()) {
+            Pattern text = Pattern.compile(Pattern.quote(search), Pattern.CASE_INSENSITIVE);
+            query.addCriteria(new Criteria().orOperator(Criteria.where("requestNumber").regex(text),
+                    Criteria.where("centerName").regex(text)));
+        }
+        if (filters.from() != null || filters.to() != null) {
+            Criteria submitted = Criteria.where("createdAt");
+            if (filters.from() != null) submitted.gte(filters.from().atStartOfDay(COLLECTION_ZONE).toInstant());
+            if (filters.to() != null) submitted.lt(filters.to().plusDays(1).atStartOfDay(COLLECTION_ZONE).toInstant());
+            query.addCriteria(submitted);
+        }
+
+        long total = mongo.count(query, CollectionRequest.class);
+        var records = mongo.find(Query.of(query).with(paging), CollectionRequest.class);
+        var results = new PageImpl<>(records, paging, total).map(RequestDtos.Summary::from);
+        return new RequestDtos.RequestPage(results.getContent(), results.getNumber(), results.getTotalPages());
+    }
+
+    private static boolean outsideCalendar(LocalDate date) {
+        return date != null && (date.getYear() < 1 || date.getYear() > 9999);
     }
 
     private static PageRequest requestPage(int page) {
@@ -111,9 +153,12 @@ public class CollectionRequestService {
         return PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
     }
 
-    private static RequestDtos.RequestPage pageOf(Page<CollectionRequest> records) {
-        return new RequestDtos.RequestPage(records.map(RequestDtos.Summary::from).getContent(),
-                records.getNumber(), records.getTotalPages());
+    public RequestDtos.Details reviewDetails(String id) {
+        var request = requests.findById(id).orElseThrow(CollectionRequestService::requestNotFound);
+        return new RequestDtos.Details(RequestDtos.Summary.from(request), request.getCenterId(), request.getDevices(),
+                null, null, null, null, request.getRejectionReason(), request.getCancellationReason(),
+                request.getActivityHistory(), false, false, List.of(), null, request.getReceivedAt(),
+                request.getCompletedAt(), request.getVersion());
     }
 
     public RequestDtos.Details details(String userId, String id, boolean centerStaff) {

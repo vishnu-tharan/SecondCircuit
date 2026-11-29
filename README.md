@@ -22,6 +22,8 @@ Phase 9 adds receipt and processing to **Center requests**. Record each device's
 
 Phase 10 adds role-based **Dashboard** statistics, **My contribution**, and public community impact totals. Received quantities and measured weights include confirmed handovers. Outcome totals come from completed requests. Confirmed recycled weight uses the measured weights recorded against recycling outcomes. Transfers for treatment appear separately in contribution totals.
 
+Phase 11 adds paginated request search by reference number or center name, filters by status and submission date in Sri Lanka, and a request history with status changes. Administrators can review requests and processing outcomes from **Collection requests**.
+
 API clients include a UUID in the `Idempotency-Key` header on `POST /api/requests`. Reuse that key when retrying the same submission. Use a new key for a different request.
 
 To include the MongoDB workflow test, set `MONGODB_TEST_URI` to a separate test database named `secondcircuit_test` before running Maven tests. The test uses and removes its own fixtures.

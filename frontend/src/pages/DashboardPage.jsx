@@ -79,8 +79,7 @@ function RecentActivity({ data }) {
         {data.recentActivity.map((event, index) => (
           <li key={`${event.requestId}-${event.timestamp}-${index}`}>
             <div className="application-heading">
-              {data.role === 'ADMIN' ? <strong>{event.requestNumber}</strong>
-                : <Link className="text-link" to={`/requests/${encodeURIComponent(event.requestId)}`}>{event.requestNumber}</Link>}
+              <Link className="text-link" to={`${data.role === 'ADMIN' ? '/admin/requests' : '/requests'}/${encodeURIComponent(event.requestId)}`}>{event.requestNumber}</Link>
               <StatusBadge status={event.status} label={event.status === 'PENDING' ? 'Pending' : undefined} />
             </div>
             <p>{requestActionLabel(event.action)} · {event.centerName}</p>
@@ -106,7 +105,8 @@ export default function DashboardPage() {
       <div className="directory-actions">
         {role === 'USER' && <><Link className="primary-link" to="/requests/new">New request</Link><Link className="text-link" to="/centers">Find recycling centers</Link></>}
         {role === 'CENTER_STAFF' && <Link className="primary-link" to="/center-requests">View center requests</Link>}
-        {role === 'ADMIN' && <Link className="primary-link" to="/admin/centers">Review centers</Link>}
+        {role === 'ADMIN' && <><Link className="primary-link" to="/admin/requests">Browse collection requests</Link>
+          <Link className="text-link" to="/admin/centers">Review centers</Link></>}
         <Link className="text-link" to="/profile">View your profile</Link>
       </div>
       {view.kind === 'loading' && <p role="status">Loading dashboard statistics.</p>}

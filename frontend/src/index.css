@@ -410,8 +410,28 @@ button.primary-link {
 }
 
 .request-filter {
-  max-width: 18rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  padding: clamp(0.8rem, 2vw, 1.25rem);
+  border: 1px solid #d8e1d3;
+  border-radius: 0.65rem;
+  background: var(--soft-green);
+}
+
+.request-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.9rem;
+}
+
+.request-filter-fields input,
+.request-filter-fields select {
+  min-width: 0;
+  width: 100%;
+}
+
+.application-panel.request-results {
+  width: min(100%, 65rem);
+  overflow-wrap: anywhere;
 }
 
 .statistics-panel {

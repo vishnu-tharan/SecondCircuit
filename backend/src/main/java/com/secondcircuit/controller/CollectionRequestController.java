@@ -5,7 +5,9 @@ import com.secondcircuit.model.CollectionRequest.Status;
 import com.secondcircuit.service.ApiException;
 import com.secondcircuit.service.CollectionRequestService;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -39,16 +41,22 @@ public class CollectionRequestController {
 
     @GetMapping
     public RequestDtos.RequestPage list(Authentication account, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "false") boolean assigned, @RequestParam(required = false) Status status) {
+            @RequestParam(defaultValue = "false") boolean assigned, @RequestParam(required = false) Status status,
+            @RequestParam(defaultValue = "") String search,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        var filters = new RequestDtos.Filters(search, status, from, to);
         if (assigned) {
             if (!isCenterStaff(account)) throw new ApiException(HttpStatus.FORBIDDEN, "Center staff access is required.");
-            return requests.listAssigned(account.getName(), page, status);
+            return requests.listAssigned(account.getName(), page, filters);
         }
-        return requests.list(account.getName(), page);
+        if (hasRole(account, "ROLE_ADMIN")) return requests.listForReview(page, filters);
+        return requests.list(account.getName(), page, filters);
     }
 
     @GetMapping("/{id}")
     public RequestDtos.Details details(Authentication account, @PathVariable String id) {
+        if (hasRole(account, "ROLE_ADMIN")) return requests.reviewDetails(id);
         return requests.details(account.getName(), id, isCenterStaff(account));
     }
 
@@ -98,6 +106,10 @@ public class CollectionRequestController {
     }
 
     private static boolean isCenterStaff(Authentication account) {
-        return account.getAuthorities().stream().anyMatch(authority -> "ROLE_CENTER_STAFF".equals(authority.getAuthority()));
+        return hasRole(account, "ROLE_CENTER_STAFF");
+    }
+
+    private static boolean hasRole(Authentication account, String role) {
+        return account.getAuthorities().stream().anyMatch(authority -> role.equals(authority.getAuthority()));
     }
 }
