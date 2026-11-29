@@ -20,7 +20,7 @@ export default function HomePage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    api.get('/health', { signal: controller.signal })
+    api.get('/api/health', { signal: controller.signal })
       .then(({ data }) => {
         const isConnected = data?.status === 'UP' && data?.mongodb === 'UP';
         setConnection(isConnected ? 'connected' : 'serviceOffline');
@@ -39,18 +39,6 @@ export default function HomePage() {
 
   return (
     <>
-      <header className="site-header">
-        <div className="page-width header-content">
-          <a className="wordmark" href="/">
-            <span className="brand-mark" aria-hidden="true" />
-            SecondCircuit
-          </a>
-          <nav aria-label="Main navigation">
-            <a href="#how-it-works">How it works</a>
-          </nav>
-        </div>
-      </header>
-
       <main className="page-width">
         <section className="hero" aria-labelledby="home-heading">
           <h1 id="home-heading">

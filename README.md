@@ -4,6 +4,8 @@ SecondCircuit is a web platform for arranging the collection, repair, reuse and 
 
 Phase 1 provides the homepage, the Spring Boot backend and a MongoDB readiness endpoint. The homepage displays the result of the live readiness check.
 
+Phase 2 adds public registration, session sign-in and sign-out, a dashboard for each role, and profile editing. Public registration creates a regular user account.
+
 ## Requirements
 
 - JDK 21. Set `JAVA_HOME` to the JDK 21 directory.
@@ -41,6 +43,14 @@ Invoke-RestMethod http://localhost:5173/api/health
 The endpoint runs a MongoDB ping. It returns `200` with `status` and `mongodb` both set to `UP` when the database responds. If MongoDB is unavailable, it returns `503` with both values set to `DOWN`.
 
 Run the backend tests from the `backend` directory with `.\mvnw.cmd test`.
+
+## Accounts and administrator setup
+
+Open `/register` to create a regular account. Sign in at `/sign-in`. The dashboard and profile require an active session. Passwords must have at least 10 characters and fit within BCrypt's 72-byte limit.
+
+To create the first administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the backend process environment and start the application with MongoDB running. After the account is created, remove both bootstrap variables. Subsequent starts preserve the existing administrator. Use `SESSION_COOKIE_SECURE=true` when serving the app over HTTPS.
+
+The browser uses an HTTP-only session cookie. Sessions expire after 30 minutes of inactivity. For API clients, fetch `GET /api/auth/csrf` and submit its token in the returned header name with write requests. Fetch a fresh token after sign-in or sign-out. `POST /login` takes form-encoded `email` and `password`. Profile changes use `PUT /api/users/profile`.
 
 ## Package the application
 
