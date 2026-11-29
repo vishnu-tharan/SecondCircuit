@@ -10,6 +10,8 @@ Phase 3 adds a responsive homepage, device categories, an About page, and a publ
 
 Phase 4 lets a regular user submit one recycling center application and track its status. Open **Center application** from the account navigation. Fill in the center details and select at least one accepted device category, one service, and one collection method. The application is saved as **Pending review**.
 
+Phase 5 adds **Recycling centers** and **Users** to the administrator dashboard. Administrators can approve, reject, or suspend a center, search accounts by name or email, and change account activation. Rejection requires a reason that the applicant can see. An administrator keeps their own account active to preserve access.
+
 ## Requirements
 
 - JDK 21. Set `JAVA_HOME` to the JDK 21 directory.
@@ -55,6 +57,14 @@ Open `/register` to create a regular account. Sign in at `/sign-in`. The dashboa
 To create the first administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the backend process environment and start the application with MongoDB running. After the account is created, remove both bootstrap variables. Subsequent starts preserve the existing administrator. Use `SESSION_COOKIE_SECURE=true` when serving the app over HTTPS.
 
 The browser uses an HTTP-only session cookie. Sessions expire after 30 minutes of inactivity. For API clients, fetch `GET /api/auth/csrf` and submit its token in the returned header name with write requests. Fetch a fresh token after sign-in or sign-out. `POST /login` takes form-encoded `email` and `password`. Profile changes use `PUT /api/users/profile`.
+
+## Center verification and contact updates
+
+After approval, the applicant can select **Refresh status** or sign in again to open **Center profile**. Staff can update the center’s contact person, email, phone and opening hours. Changes to the center address, accepted categories, services, collection methods and authorization information require administrator review.
+
+An **Approval incomplete** entry records a decision waiting for the operator access update. Select **Complete approval** to retry the update. The center becomes active once operator access is ready.
+
+Suspension makes the center profile read-only for staff. In the collection workflow, the administrator reviews outstanding requests with the operator. Coordinate cancellation of scheduled handovers with users and finish recording outcomes for devices already received.
 
 ## Package the application
 

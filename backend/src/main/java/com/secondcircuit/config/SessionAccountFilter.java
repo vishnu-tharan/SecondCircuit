@@ -41,8 +41,10 @@ class SessionAccountFilter extends OncePerRequestFilter {
             return;
         }
         User user;
+        User.Role role;
         try {
             user = users.findActiveAccount(authentication.getName()).orElse(null);
+            role = user == null ? null : users.effectiveRole(user);
         } catch (DataAccessException exception) {
             SecurityConfig.writeError(response, 503, "Account information is temporarily unavailable.");
             return;
@@ -52,7 +54,7 @@ class SessionAccountFilter extends OncePerRequestFilter {
             SecurityConfig.writeError(response, 401, "Please sign in again.");
             return;
         }
-        SimpleGrantedAuthority authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
+        SimpleGrantedAuthority authority = new SimpleGrantedAuthority("ROLE_" + role.name());
         if (!authentication.getAuthorities().contains(authority)) {
             var context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(

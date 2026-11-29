@@ -368,10 +368,91 @@ button.primary-link {
   background: #f6eddf;
 }
 
+.status-badge[data-status="APPROVAL_INCOMPLETE"] {
+  color: #634014;
+  background: #f6eddf;
+}
+
 .status-badge[data-status="REJECTED"],
-.status-badge[data-status="SUSPENDED"] {
+.status-badge[data-status="SUSPENDED"],
+.status-badge[data-status="INACTIVE"] {
   color: #8d3030;
   background: #fbe9e9;
+}
+
+.admin-panel {
+  width: min(100%, 54rem);
+}
+
+.account-form.admin-search {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.admin-list {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-user,
+.admin-review {
+  padding: 0.85rem 1rem;
+  border: 1px solid #d8e1d3;
+  border-radius: 0.55rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-user,
+.admin-actions,
+.admin-review-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.8rem;
+}
+
+.admin-user {
+  justify-content: space-between;
+}
+
+.admin-user p {
+  margin: 0.25rem 0;
+}
+
+.admin-review summary {
+  cursor: pointer;
+  color: var(--forest);
+}
+
+.admin-review-title {
+  display: inline-flex;
+  margin-left: 0.35rem;
+}
+
+.review-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.review-details dt {
+  font-weight: 650;
+  color: var(--forest);
+}
+
+.review-details dd {
+  margin: 0.25rem 0 0;
+}
+
+.admin-rejection {
+  margin-top: 1rem;
+}
+
+.admin-pages {
+  margin-top: 1rem;
 }
 
 .public-main {
@@ -575,5 +656,9 @@ button.primary-link {
 @media (max-width: 24rem) {
   .page-width {
     width: calc(100% - 1.5rem);
+  }
+
+  .account-form.admin-search {
+    grid-template-columns: 1fr;
   }
 }

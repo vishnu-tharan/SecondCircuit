@@ -9,6 +9,11 @@ export default function DashboardLayout() {
         <NavLink to="/dashboard">Dashboard</NavLink>
         <NavLink to="/profile">Profile</NavLink>
         {user.role !== 'ADMIN' && <NavLink to="/center-application">Center application</NavLink>}
+        {user.role === 'CENTER_STAFF' && <NavLink to="/center-profile">Center profile</NavLink>}
+        {user.role === 'ADMIN' && <>
+          <NavLink to="/admin/centers">Recycling centers</NavLink>
+          <NavLink to="/admin/users">Users</NavLink>
+        </>}
       </nav>
       <Outlet />
     </main>

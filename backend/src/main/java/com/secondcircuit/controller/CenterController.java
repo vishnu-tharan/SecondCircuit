@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,7 +38,13 @@ public class CenterController {
     }
 
     @GetMapping("/api/centers/my-center")
-    public CenterDtos.ApplicationStatus myCenter(Authentication authentication) {
+    public CenterDtos.OwnedCenter myCenter(Authentication authentication) {
         return centers.findOwnApplication(authentication.getName());
+    }
+
+    @PutMapping("/api/centers/my-center")
+    public CenterDtos.OwnedCenter updateContact(Authentication authentication,
+            @Valid @RequestBody CenterDtos.ContactUpdate input) {
+        return centers.updateContact(authentication.getName(), input);
     }
 }

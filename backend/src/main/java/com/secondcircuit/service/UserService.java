@@ -2,14 +2,20 @@ package com.secondcircuit.service;
 
 import com.secondcircuit.dto.UserDtos;
 import com.secondcircuit.model.User;
+import com.secondcircuit.model.RecyclingCenter;
+import com.secondcircuit.repository.RecyclingCenterRepository;
 import com.secondcircuit.repository.UserRepository;
 import jakarta.validation.Validator;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
@@ -28,14 +34,16 @@ public class UserService implements UserDetailsService {
 
     private static final String INITIAL_ADMIN_ID = "initial-admin";
     private final UserRepository users;
+    private final RecyclingCenterRepository centers;
     private final MongoTemplate mongo;
     private final PasswordEncoder passwordEncoder;
     private final Validator validator;
     private boolean emailIndexReady;
 
-    public UserService(UserRepository users, MongoTemplate mongo,
+    public UserService(UserRepository users, RecyclingCenterRepository centers, MongoTemplate mongo,
             PasswordEncoder passwordEncoder, Validator validator) {
         this.users = users;
+        this.centers = centers;
         this.mongo = mongo;
         this.passwordEncoder = passwordEncoder;
         this.validator = validator;
@@ -62,7 +70,7 @@ public class UserService implements UserDetailsService {
         User user = users.findByEmail(normalizeEmail(email))
                 .orElseThrow(() -> new UsernameNotFoundException("Account not found"));
         return org.springframework.security.core.userdetails.User.withUsername(user.getId())
-                .password(user.getPasswordHash()).roles(user.getRole().name())
+                .password(user.getPasswordHash()).roles(effectiveRole(user).name())
                 .disabled(!user.isActive()).build();
     }
 
@@ -71,7 +79,7 @@ public class UserService implements UserDetailsService {
     }
 
     public UserDtos.Profile profile(String id) {
-        return findActiveAccount(id).map(UserDtos.Profile::from)
+        return findActiveAccount(id).map(user -> UserDtos.Profile.from(user, effectiveRole(user)))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Please sign in again."));
     }
 
@@ -84,7 +92,53 @@ public class UserService implements UserDetailsService {
         if (user == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Please sign in again.");
         }
-        return UserDtos.Profile.from(user);
+        return UserDtos.Profile.from(user, effectiveRole(user));
+    }
+
+    public User.Role effectiveRole(User user) {
+        if (user.getRole() == User.Role.CENTER_STAFF) {
+            return centers.findByOwnerId(user.getId()).filter(RecyclingCenter::allowsOperatorAccess)
+                    .isPresent() ? User.Role.CENTER_STAFF : User.Role.USER;
+        }
+        return user.getRole();
+    }
+
+    public void grantCenterStaff(String ownerId) {
+        Query query = Query.query(Criteria.where("id").is(ownerId).and("active").is(true)
+                .and("role").in(User.Role.USER, User.Role.CENTER_STAFF));
+        Update update = new Update().set("role", User.Role.CENTER_STAFF).set("updatedAt", Instant.now());
+        if (mongo.updateFirst(query, update, User.class).getMatchedCount() == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "The center operator account is unavailable.");
+        }
+    }
+
+    public Page<UserDtos.AccountSummary> listAccounts(String search, Pageable page) {
+        String term = search.strip();
+        Query query = new Query();
+        if (!term.isEmpty()) {
+            Pattern match = Pattern.compile(Pattern.quote(term), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            query.addCriteria(new Criteria().orOperator(Criteria.where("name").regex(match), Criteria.where("email").regex(match)));
+        }
+        long count = mongo.count(query, User.class);
+        var matches = mongo.find(query.with(page), User.class).stream().map(this::accountSummary).toList();
+        return new PageImpl<>(matches, page, count);
+    }
+
+    public UserDtos.AccountSummary changeAccountStatus(String id, String reviewerId, boolean active) {
+        if (!active && id.equals(reviewerId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Keep your own administrator account active.");
+        }
+        Query query = Query.query(Criteria.where("id").is(id));
+        Update update = new Update().set("active", active).set("updatedAt", Instant.now());
+        User user = mongo.findAndModify(query, update, FindAndModifyOptions.options().returnNew(true), User.class);
+        if (user == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Account not found.");
+        }
+        return accountSummary(user);
+    }
+
+    private UserDtos.AccountSummary accountSummary(User user) {
+        return new UserDtos.AccountSummary(user.getId(), user.getName(), user.getEmail(), effectiveRole(user), user.isActive());
     }
 
     public void initializeAdmin(String email, String password) {

@@ -4,6 +4,7 @@ import com.secondcircuit.service.ApiException;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -36,5 +37,11 @@ public class ApiExceptionHandler {
     ResponseEntity<Map<String, String>> handleDatabaseError() {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(Map.of("message", "Account information is temporarily unavailable."));
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ResponseEntity<Map<String, String>> handleConcurrentUpdate() {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "This record changed. Refresh and try again."));
     }
 }

@@ -162,7 +162,7 @@ class CenterServiceTest {
         mvc.perform(application(APPLICATION.replace("{", "{\"verificationStatus\":\"APPROVED\","))
                 .with(operator).with(csrf())).andExpect(status().isBadRequest());
         mvc.perform(put("/api/centers/my-center").with(operator).with(csrf()))
-                .andExpect(status().isMethodNotAllowed());
+                .andExpect(status().isForbidden());
         verify(centers, never()).insert(any(RecyclingCenter.class));
     }
 
@@ -171,8 +171,10 @@ class CenterServiceTest {
     }
 
     private RequestPostProcessor account(String id, User.Role role) {
-        when(users.findActiveAccount(id)).thenReturn(Optional.of(new User(id, "Operator", "operator@example.com",
-                "stored-hash", "024 123 4567", "Vavuniya", "Vavuniya", role)));
+        User operator = new User(id, "Operator", "operator@example.com", "stored-hash",
+                "024 123 4567", "Vavuniya", "Vavuniya", role);
+        when(users.findActiveAccount(id)).thenReturn(Optional.of(operator));
+        when(users.effectiveRole(operator)).thenReturn(role);
         return user(id).roles(role.name());
     }
 }

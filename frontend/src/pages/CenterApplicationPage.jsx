@@ -57,6 +57,7 @@ function ApplicationStatus({ application }) {
         <div><dt>Submitted</dt><dd>{dateFormat.format(new Date(application.submittedAt))}</dd></div>
       </dl>
       {application.verificationStatus === 'PENDING' && <p>Your application has been received and is waiting for review.</p>}
+      {application.verificationNotes && <p>Review reason: {application.verificationNotes}</p>}
     </>
   );
 }
@@ -154,7 +155,10 @@ export default function CenterApplicationPage() {
           <button className="secondary-button" type="button" onClick={reload}>Try again</button>
         </>
       )}
-      {view.kind === 'submitted' && <ApplicationStatus application={view.application} />}
+      {view.kind === 'submitted' && <>
+        <ApplicationStatus application={view.application} />
+        <button className="secondary-button" type="button" onClick={refreshSession}>Refresh status</button>
+      </>}
       {view.kind === 'form' && (
         <>
           <p>Enter your center’s contact details and the services it provides.</p>

@@ -5,6 +5,7 @@ import com.secondcircuit.config.SecurityConfig;
 import com.secondcircuit.controller.AuthController;
 import com.secondcircuit.controller.UserController;
 import com.secondcircuit.model.User;
+import com.secondcircuit.repository.RecyclingCenterRepository;
 import com.secondcircuit.repository.UserRepository;
 import com.secondcircuit.service.UserService;
 import java.util.Optional;
@@ -54,6 +55,8 @@ class AuthControllerTest {
     private PasswordEncoder passwordEncoder;
     @MockitoBean
     private UserRepository users;
+    @MockitoBean
+    private RecyclingCenterRepository centers;
     @MockitoBean
     private MongoTemplate mongo;
 

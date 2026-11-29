@@ -3,6 +3,9 @@ const labels = {
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
   SUSPENDED: 'Suspended',
+  APPROVAL_INCOMPLETE: 'Approval incomplete',
+  ACTIVE: 'Active',
+  INACTIVE: 'Inactive',
 };
 
 export default function StatusBadge({ status }) {

@@ -3,6 +3,7 @@ package com.secondcircuit.dto;
 import com.secondcircuit.model.User;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -40,8 +41,18 @@ public final class UserDtos {
             String town, User.Role role) {
 
         public static Profile from(User user) {
-            return new Profile(user.getId(), user.getName(), user.getEmail(), user.getPhone(),
-                    user.getDistrict(), user.getTown(), user.getRole());
+            return from(user, user.getRole());
         }
+
+        public static Profile from(User user, User.Role role) {
+            return new Profile(user.getId(), user.getName(), user.getEmail(), user.getPhone(),
+                    user.getDistrict(), user.getTown(), role);
+        }
+    }
+
+    public record AccountStatus(@NotNull Boolean active) {
+    }
+
+    public record AccountSummary(String id, String name, String email, User.Role role, boolean active) {
     }
 }

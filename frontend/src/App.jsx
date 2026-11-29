@@ -5,7 +5,10 @@ import Footer from './components/Footer.jsx';
 import Navbar from './components/Navbar.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import AboutPage from './pages/AboutPage.jsx';
+import AdminCentersPage from './pages/AdminCentersPage.jsx';
+import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import CenterApplicationPage from './pages/CenterApplicationPage.jsx';
+import CenterProfilePage from './pages/CenterProfilePage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -31,6 +34,13 @@ export default function App() {
               <Route path="/profile" element={<ProfilePage />} />
               <Route element={<ProtectedRoute roles={['USER', 'CENTER_STAFF']} />}>
                 <Route path="/center-application" element={<CenterApplicationPage />} />
+              </Route>
+              <Route element={<ProtectedRoute roles={['CENTER_STAFF']} />}>
+                <Route path="/center-profile" element={<CenterProfilePage />} />
+              </Route>
+              <Route element={<ProtectedRoute roles={['ADMIN']} />}>
+                <Route path="/admin/centers" element={<AdminCentersPage />} />
+                <Route path="/admin/users" element={<AdminUsersPage />} />
               </Route>
             </Route>
           </Route>
