@@ -80,6 +80,124 @@ Sign in at `/sign-in` to confirm the account works. After stopping the backend, 
 4. **Record receipt and outcomes.** Staff confirm the actual quantities and measured weights at handover, explaining any quantity differences. During processing, staff can record repair, reuse, recycling or transfer for treatment. Completion requires an outcome for every received item and each device entry's total outcome weight must stay within its measured weight.
 5. **Review the results.** Users can see the activity history and **My contribution**. Center staff see their center's totals. Administrators can review requests and outcomes under **Collection requests**. Community figures count confirmed handovers for received quantities and measured weights. Outcome totals come from completed requests, with transfers for treatment reported separately from confirmed recycling.
 
+## Screenshots
+
+The screenshots below show each page and role workflow using sample Sri Lankan data.
+
+### Public pages
+
+**Home page** — Introduces SecondCircuit, explains how handover works, and shows live community impact totals.
+
+![Home page](screenshots/21-home-page.png)
+
+**Recycling centers directory** — Lets visitors search approved centers by name, district, town, device category, or collection method.
+
+![Recycling centers directory](screenshots/06-centers-directory.png)
+
+**Center details** — Displays a center's address, opening hours, contact details, services, and accepted devices.
+
+![Center details](screenshots/07-center-details.png)
+
+**About page** — Explains why SecondCircuit exists and how it supports device reuse and recycling.
+
+![About page](screenshots/22-about-page.png)
+
+**Responsible recycling guide** — Gives simple advice on battery safety, clearing personal data, and finding authorized facilities.
+
+![Responsible recycling guide](screenshots/23-recycling-guide-page.png)
+
+### Account and center application
+
+**Create an account** — Regular users register with their name, email, phone number, district, town, and password.
+
+![Create an account](screenshots/01-register-page.png)
+
+**Sign in** — Users sign in with their email and password to open their dashboard.
+
+![Sign in](screenshots/02-sign-in-page.png)
+
+**Center application form** — Users apply to operate a recycling center by entering contact details, accepted devices, services, and collection methods.
+
+![Center application form](screenshots/03-center-application-form.png)
+
+**Pending application status** — Shows the submitted center application while it waits for administrator review.
+
+![Pending application status](screenshots/04-center-application-pending.png)
+
+### User workflow
+
+**User dashboard** — Shows the user's request counts, active requests, and personal environmental contribution.
+
+![User dashboard](screenshots/16-user-dashboard.png)
+
+**New collection request** — Users choose pickup or drop-off, pick a preferred date, and add one or more devices.
+
+![New collection request](screenshots/08-create-request-form.png)
+
+**Review collection request** — Lets the user check all entered details before submitting the request.
+
+![Review collection request](screenshots/09-create-request-review.png)
+
+**My requests** — Lists the user's submitted requests with search, status, and date filters.
+
+![My requests](screenshots/17-user-requests.png)
+
+**Completed request details** — Shows the full request summary, measured weights, recorded outcomes, and activity history.
+
+![Completed request details](screenshots/18-user-request-details-completed.png)
+
+**My contribution** — Summarizes devices handed over, confirmed recycled weight, and the outcome breakdown.
+
+![My contribution](screenshots/19-user-contribution.png)
+
+**User profile** — Allows the signed-in user to view their email and update their contact details.
+
+![User profile](screenshots/20-user-profile.png)
+
+### Center staff workflow
+
+**Recycling center dashboard** — Shows incoming, scheduled, and completed request counts along with center impact totals.
+
+![Recycling center dashboard](screenshots/14-staff-dashboard.png)
+
+**Center requests** — Lists collection requests assigned to the center with filters for status and dates.
+
+![Center requests](screenshots/10-staff-center-requests.png)
+
+**Schedule collection** — After accepting a request, center staff confirm the handover date and add instructions.
+
+![Schedule collection](screenshots/11-staff-request-schedule.png)
+
+**Record device receipt** — Staff confirm the received quantities and measured weights at handover.
+
+![Record device receipt](screenshots/12-staff-request-receive.png)
+
+**Record processing outcomes** — Staff log whether each device was repaired, reused, recycled, or transferred for treatment before completing the request.
+
+![Record processing outcomes](screenshots/13-staff-request-outcomes.png)
+
+**Center profile** — Approved center staff can update their public contact person, email, phone, and opening hours.
+
+![Center profile](screenshots/15-staff-center-profile.png)
+
+### Administrator workflow
+
+**Administrator dashboard** — Shows platform-wide user counts, center counts, request totals, and overall impact.
+
+![Administrator dashboard](screenshots/24-admin-dashboard.png)
+
+**Review recycling centers** — Administrators inspect center applications and approve, reject, or suspend centers.
+
+![Review recycling centers](screenshots/05-admin-centers-review.png)
+
+**All collection requests** — Lets administrators search and inspect collection requests across all centers.
+
+![All collection requests](screenshots/25-admin-requests.png)
+
+**User accounts** — Lets administrators search user accounts and activate or deactivate access.
+
+![User accounts](screenshots/26-admin-users.png)
+
 ## Architecture and data
 
 The [frontend](frontend/) is a React single-page app written in JavaScript and built with Vite. React Router handles page navigation and Axios sends API requests. The [Spring Boot backend](backend/) uses Spring MVC for REST endpoints, Spring Security for session authentication and permissions, and Spring Data MongoDB for persistence. Controllers validate requests, services enforce business rules, and repositories and `MongoTemplate` read and write data.
