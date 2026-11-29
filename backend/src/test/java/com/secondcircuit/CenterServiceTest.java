@@ -201,6 +201,40 @@ class CenterServiceTest {
     }
 
     @Test
+    void allowsResubmittingAfterARejectedApplication() throws Exception {
+        var rejected = new RecyclingCenter(OWNER, "Old Center", "Tharan", "old@example.com", "024 123 4567",
+                "Vavuniya", "Vavuniya", "Old Road", "Weekdays", "Old description",
+                Set.of(DeviceCategory.MOBILE_PHONES), Set.of(RecyclingCenter.Service.RECYCLING), false, true, "");
+        rejected.recordDecision(RecyclingCenter.VerificationStatus.REJECTED, "admin-id", "Incomplete details");
+        when(centers.findByOwnerId(OWNER)).thenReturn(Optional.of(rejected));
+        when(centers.save(rejected)).thenReturn(rejected);
+
+        mvc.perform(application(APPLICATION).with(account(OWNER, User.Role.USER)).with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Vavuniya Green Technology Center"))
+                .andExpect(jsonPath("$.verificationStatus").value("PENDING"));
+        assertThat(rejected.getVerificationNotes()).isNull();
+        verify(centers).save(rejected);
+    }
+
+    @Test
+    void trimsWhitespaceWhenUpdatingCenterContactDetails() throws Exception {
+        var center = approvedCenter();
+        when(centers.findByOwnerId(OWNER)).thenReturn(Optional.of(center));
+        when(centers.save(center)).thenReturn(center);
+
+        String body = """
+                {"contactPerson":" Tharan ","email":" Updated@Example.com ",
+                 "phone":" 024 765 4321 ","openingHours":" Weekdays 9 am to 5 pm "}
+                """;
+        mvc.perform(put("/api/centers/my-center").contentType(MediaType.APPLICATION_JSON).content(body)
+                        .with(account(OWNER, User.Role.CENTER_STAFF)).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("updated@example.com"))
+                .andExpect(jsonPath("$.phone").value("024 765 4321"));
+    }
+
+    @Test
     void protectsAccessAndUsesOnlyTheAuthenticatedOwner() throws Exception {
         var existing = new RecyclingCenter(OWNER, "Vavuniya Green Technology Center", "Tharan",
                 "center@example.com", "024 123 4567", "Vavuniya", "Vavuniya", "Station Road, Vavuniya", "Weekdays",

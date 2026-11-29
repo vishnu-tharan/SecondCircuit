@@ -88,6 +88,15 @@ public final class CenterDtos {
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Pattern(regexp = UserDtos.PHONE_PATTERN, message = "Enter a valid phone number") String phone,
             @NotBlank @Size(max = 180) String openingHours) {
+
+        public ContactUpdate {
+            if (email != null) {
+                email = email.strip();
+            }
+            if (phone != null) {
+                phone = phone.strip();
+            }
+        }
     }
 
     public record Rejection(@NotBlank @Size(max = 500) String reason) {

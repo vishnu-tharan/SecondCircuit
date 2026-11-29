@@ -1,4 +1,4 @@
-import { createContext, startTransition, useContext, useEffect, useState } from 'react';
+import { createContext, startTransition, useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { sendWithCsrf } from '../api.js';
 
@@ -9,7 +9,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState('loading');
 
-  async function checkSession(signal) {
+  const checkSession = useCallback(async (signal) => {
     try {
       const { data } = await api.get('/api/auth/me', { signal });
       if (!signal?.aborted) {
@@ -22,18 +22,18 @@ export function AuthProvider({ children }) {
         setStatus(error.response?.status === 401 ? 'ready' : 'unavailable');
       }
     }
-  }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     checkSession(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [checkSession]);
 
-  async function refreshSession() {
+  const refreshSession = useCallback(async () => {
     setStatus('loading');
     await checkSession();
-  }
+  }, [checkSession]);
 
   async function signIn(email, password) {
     await sendWithCsrf('post', '/login', new URLSearchParams({ email, password }));

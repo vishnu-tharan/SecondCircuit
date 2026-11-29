@@ -9,8 +9,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -31,6 +33,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<Map<String, String>> handleUnreadableBody() {
         return ResponseEntity.badRequest().body(Map.of("message", "The request contains invalid or unsupported fields."));
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    ResponseEntity<Map<String, String>> handleMissingHeader(MissingRequestHeaderException exception) {
+        return ResponseEntity.badRequest()
+                .body(Map.of("message", "Missing required request header: " + exception.getHeaderName() + "."));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<Map<String, String>> handleTypeMismatch() {
+        return ResponseEntity.badRequest().body(Map.of("message", "Check the request parameters and try again."));
     }
 
     @ExceptionHandler(DataAccessException.class)

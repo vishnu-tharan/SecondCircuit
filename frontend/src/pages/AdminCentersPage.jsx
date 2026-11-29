@@ -21,6 +21,10 @@ function ReviewDetails({ review, busy, decide }) {
   function reject(event) {
     event.preventDefault();
     const reason = new FormData(event.currentTarget).get('reason').trim();
+    if (!reason) {
+      decide(center, 'reject', null);
+      return;
+    }
     decide(center, 'reject', { reason });
   }
 
@@ -50,10 +54,10 @@ function ReviewDetails({ review, busy, decide }) {
         <button className="primary-link" type="button" disabled={busy} onClick={() => decide(center, 'approve')}>
           {approvalIncomplete ? 'Complete approval' : 'Approve center'}
         </button>
-        {!approvalIncomplete && <form className="account-form admin-rejection" onSubmit={reject}>
+        <form className="account-form admin-rejection" onSubmit={reject}>
           <label>Reason for rejection<textarea name="reason" rows={2} maxLength={500} required /></label>
           <button className="secondary-button" type="submit" disabled={busy}>Reject application</button>
-        </form>}
+        </form>
       </>}
       {center.verificationStatus === 'APPROVED' && center.active && (
         <button className="secondary-button" type="button" disabled={busy} onClick={() => decide(center, 'suspend')}>
@@ -97,18 +101,24 @@ export default function AdminCentersPage() {
 
   async function decide(center, action, body) {
     if (busy) return;
+    if (action === 'reject' && !body?.reason) {
+      setError('Enter a reason for rejecting this application.');
+      setMessage('');
+      return;
+    }
     if (action === 'suspend' && !window.confirm(`Suspend ${center.name}?`)) return;
     setBusy(true);
     setError('');
     setMessage('');
     try {
-      const { data } = await sendWithCsrf('patch', `/api/admin/centers/${center.id}/${action}`, body);
+      const { data } = await sendWithCsrf('patch', `/api/admin/centers/${encodeURIComponent(center.id)}/${action}`, body);
       setResults((current) => ({ ...current, items: current.items.map((review) => review.center.id === center.id ? data : review) }));
       setMessage(decisionMessages[action]);
     } catch (error) {
       if (error.response?.status === 401) await refreshSession();
       else {
-        setError(errorMessage(error, 'Could not update the application.'));
+        const fields = Object.values(error.response?.data?.fields ?? {});
+        setError(fields.length ? fields.join('. ') : errorMessage(error, 'Could not update the application.'));
         if ([409, 503].includes(error.response?.status)) setQuery({ page: query.page });
       }
     } finally {

@@ -40,7 +40,7 @@ export function ImpactSummary({ impact, headingId, receivedLabel = 'Devices rece
 }
 
 export function useDashboard(personal = false) {
-  const { refreshSession } = useAuth();
+  const { user, refreshSession } = useAuth();
   const [view, setView] = useState({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -48,14 +48,20 @@ export function useDashboard(personal = false) {
     const controller = new AbortController();
     setView({ kind: 'loading' });
     api.get('/api/dashboard', { params: personal ? { personal: true } : undefined, signal: controller.signal })
-      .then(({ data }) => setView({ kind: 'ready', data }))
+      .then(({ data }) => {
+        if (!personal && user && data.role !== user.role) {
+          refreshSession();
+          return;
+        }
+        setView({ kind: 'ready', data });
+      })
       .catch(async (error) => {
         if (controller.signal.aborted) return;
         if (error.response?.status === 401) await refreshSession();
         else setView({ kind: 'error', message: errorMessage(error, 'Could not load statistics.') });
       });
     return () => controller.abort();
-  }, [attempt, personal, refreshSession]);
+  }, [attempt, personal, user?.role, refreshSession]);
 
   return { ...view, retry: () => setAttempt((value) => value + 1) };
 }

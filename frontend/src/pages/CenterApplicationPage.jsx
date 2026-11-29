@@ -107,6 +107,18 @@ export default function CenterApplicationPage() {
     setAttempt((value) => value + 1);
   }
 
+  async function openResubmitForm() {
+    setView({ kind: 'loading' });
+    setError('');
+    setFieldErrors({});
+    try {
+      const { data: categories } = await api.get('/api/categories');
+      setView({ kind: 'form', categories });
+    } catch (error) {
+      setView({ kind: 'error', message: errorMessage(error, 'Could not load device categories. Try again.') });
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     if (busy) return;
@@ -157,7 +169,12 @@ export default function CenterApplicationPage() {
       )}
       {view.kind === 'submitted' && <>
         <ApplicationStatus application={view.application} />
-        <button className="secondary-button" type="button" onClick={refreshSession}>Refresh status</button>
+        <div className="directory-actions">
+          <button className="secondary-button" type="button" onClick={refreshSession}>Refresh status</button>
+          {view.application.verificationStatus === 'REJECTED' && user.role === 'USER' && (
+            <button className="primary-link" type="button" onClick={openResubmitForm}>Apply again</button>
+          )}
+        </div>
       </>}
       {view.kind === 'form' && (
         <>

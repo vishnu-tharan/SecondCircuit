@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { errorMessage } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function LoginPage() {
   const { user, status, signIn } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const returnPath = location.state?.from;
@@ -29,7 +28,6 @@ export default function LoginPage() {
     setError('');
     try {
       await signIn(fields.get('email').trim(), fields.get('password'));
-      navigate(destination, { replace: true });
     } catch (error) {
       setError(errorMessage(error, 'Could not sign in. Please try again.'));
     } finally {

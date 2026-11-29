@@ -4,11 +4,14 @@ import com.jayway.jsonpath.JsonPath;
 import com.secondcircuit.config.SecurityConfig;
 import com.secondcircuit.controller.AuthController;
 import com.secondcircuit.controller.UserController;
+import com.secondcircuit.model.DeviceCategory;
+import com.secondcircuit.model.RecyclingCenter;
 import com.secondcircuit.model.User;
 import com.secondcircuit.repository.RecyclingCenterRepository;
 import com.secondcircuit.repository.UserRepository;
 import com.secondcircuit.service.UserService;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -16,8 +19,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -53,6 +59,8 @@ class AuthControllerTest {
     private MockMvc mvc;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private UserService userService;
     @MockitoBean
     private UserRepository users;
     @MockitoBean
@@ -155,6 +163,40 @@ class AuthControllerTest {
 
         mvc.perform(get("/api/auth/me").session(session)).andExpect(status().isUnauthorized());
         assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    void allowsCsrfFetchEvenWhenSessionAccountIsDeactivated() throws Exception {
+        existingUser();
+        var signedIn = mvc.perform(login(PASSWORD).with(csrf())).andExpect(status().isNoContent()).andReturn();
+        var session = (MockHttpSession) signedIn.getRequest().getSession(false);
+        when(users.findById("user-id")).thenReturn(Optional.empty());
+
+        mvc.perform(get("/api/auth/csrf").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isString());
+    }
+
+    @Test
+    void deactivatingCenterOperatorSuspendsTheirActiveCenter() {
+        var center = new RecyclingCenter("operator-id", "Vavuniya Green Technology Center", "Tharan",
+                "center@example.com", "024 123 4567", "Vavuniya", "Vavuniya", "Station Road", "Weekdays",
+                "Collects used electronics.", Set.of(DeviceCategory.MOBILE_PHONES),
+                Set.of(RecyclingCenter.Service.RECYCLING), false, true, "");
+        center.recordDecision(RecyclingCenter.VerificationStatus.APPROVED, "admin-id", null);
+        center.activate();
+        var deactivated = new User("operator-id", "Tharan", "tharan@example.com", "stored-hash",
+                "077 123 4567", "Vavuniya", "Vavuniya", User.Role.CENTER_STAFF);
+        when(centers.findByOwnerId("operator-id")).thenReturn(Optional.of(center));
+        when(centers.save(center)).thenReturn(center);
+        when(mongo.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                org.mockito.ArgumentMatchers.eq(User.class))).thenReturn(deactivated);
+
+        userService.changeAccountStatus("operator-id", "admin-id", false);
+
+        assertThat(center.getVerificationStatus()).isEqualTo(RecyclingCenter.VerificationStatus.SUSPENDED);
+        assertThat(center.isActive()).isFalse();
+        verify(centers).save(center);
     }
 
     @Test

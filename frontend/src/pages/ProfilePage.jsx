@@ -40,7 +40,8 @@ export default function ProfilePage() {
       <h1 id="profile-heading">Your profile</h1>
       {success && <p className="form-success" role="status">Profile saved.</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <form className="account-form" onSubmit={handleSubmit} onChange={() => setSuccess(false)}>
+      <form key={`${user.name}|${user.phone}|${user.district}|${user.town}`}
+        className="account-form" onSubmit={handleSubmit} onChange={() => setSuccess(false)}>
         <label>Email address<input type="email" value={user.email} readOnly /></label>
         {editableFields.map((field) => (
           <label key={field.name}>

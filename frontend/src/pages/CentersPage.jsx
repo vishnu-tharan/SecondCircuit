@@ -91,14 +91,15 @@ export default function CentersPage() {
         </>
       )}
       {results && <>
-        {results.items.length === 0 && <p role="status">{search ? 'No centers match these filters.' : 'The directory has no approved centers yet.'}</p>}
+        {results.items.length === 0 && <p role="status">{results.page > 0 ? 'No recycling centers on this page.'
+          : search ? 'No centers match these filters.' : 'The directory has no approved centers yet.'}</p>}
         <div className="center-grid">
           {results.items.map((center) => <CenterCard key={center.id} center={center} directorySearch={search} />)}
         </div>
-        {results.totalPages > 1 && (
+        {(results.totalPages > 1 || results.page > 0) && (
           <nav className="directory-actions directory-pages" aria-label="Directory pages">
             <button className="secondary-button" type="button" disabled={results.page === 0} onClick={() => changePage(results.page - 1)}>Previous</button>
-            <span>Page {results.page + 1} of {results.totalPages}</span>
+            <span>Page {results.page + 1}{results.totalPages > results.page ? ` of ${results.totalPages}` : ''}</span>
             <button className="secondary-button" type="button" disabled={results.page + 1 >= results.totalPages} onClick={() => changePage(results.page + 1)}>Next</button>
           </nav>
         )}

@@ -199,8 +199,13 @@ export default function RequestActions({ request, onUpdate }) {
       )}
       {(request.canCancel || coordinatedCancellation) && (
         <form className="account-form" onSubmit={(event) => submitForm(event, 'cancel', coordinatedCancellation
-          ? 'Cancel this scheduled handover after coordinating with the user?' : 'Cancel this collection request?')}>
-          <label>{coordinatedCancellation ? 'Coordinated cancellation reason' : 'Cancellation reason (optional)'}
+          ? (request.summary.status === 'SCHEDULED'
+            ? 'Cancel this scheduled handover after coordinating with the user?'
+            : 'Cancel this accepted collection request?')
+          : 'Cancel this collection request?')}>
+          <label>{coordinatedCancellation
+            ? (request.summary.status === 'SCHEDULED' ? 'Coordinated cancellation reason' : 'Cancellation reason')
+            : 'Cancellation reason (optional)'}
             <textarea name="reason" rows={2} maxLength={500} required={coordinatedCancellation} />
           </label>
           <button className="secondary-button" type="submit" disabled={busy}>Cancel request</button>

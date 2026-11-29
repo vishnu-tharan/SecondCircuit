@@ -18,6 +18,8 @@ export default function CenterProfilePage() {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
 
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     api.get('/api/centers/my-center', { signal: controller.signal })
@@ -31,7 +33,7 @@ export default function CenterProfilePage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [refreshSession]);
+  }, [attempt, refreshSession]);
 
   async function updateContact(event) {
     event.preventDefault();
@@ -49,6 +51,7 @@ export default function CenterProfilePage() {
       else {
         const fields = Object.values(error.response?.data?.fields ?? {});
         setError(fields.length ? fields.join('. ') : errorMessage(error, 'Could not update the contact details.'));
+        if (error.response?.status === 409) setAttempt((value) => value + 1);
       }
     } finally {
       setBusy(false);
@@ -65,7 +68,8 @@ export default function CenterProfilePage() {
         <p>{center.address} · {center.town}, {center.district}</p>
         {!center.active && <p>Contact details are read-only while the center is suspended.</p>}
         {saved && <p role="status" className="form-success">Center contact details saved.</p>}
-        <form className="account-form" onSubmit={updateContact} onChange={() => setSaved(false)}>
+        <form key={`${center.contactPerson}|${center.email}|${center.phone}|${center.openingHours}|${center.active}`}
+          className="account-form" onSubmit={updateContact} onChange={() => setSaved(false)}>
           {contactFields.map(({ name, label, type, maxLength }) => (
             <label key={name}>{label}
               <input name={name} type={type ?? 'text'} maxLength={maxLength}

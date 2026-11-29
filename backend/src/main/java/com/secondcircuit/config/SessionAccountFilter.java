@@ -22,6 +22,10 @@ class SessionAccountFilter extends OncePerRequestFilter {
 
     private static final PathPatternRequestMatcher API = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
     private static final PathPatternRequestMatcher HEALTH = PathPatternRequestMatcher.withDefaults().matcher("/api/health");
+    private static final PathPatternRequestMatcher CSRF =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/auth/csrf");
+    private static final PathPatternRequestMatcher REGISTER =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/register");
     private static final PathPatternRequestMatcher CATEGORIES =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/categories");
     private static final PathPatternRequestMatcher IMPACT =
@@ -40,7 +44,8 @@ class SessionAccountFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !API.matches(request) || HEALTH.matches(request) || CATEGORIES.matches(request)
+        return !API.matches(request) || HEALTH.matches(request) || CSRF.matches(request)
+                || REGISTER.matches(request) || CATEGORIES.matches(request)
                 || IMPACT.matches(request) || DIRECTORY.matches(request)
                 || (CENTER_DETAILS.matches(request) && !OWN_CENTER.matches(request));
     }

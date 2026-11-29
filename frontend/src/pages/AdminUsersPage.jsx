@@ -44,7 +44,7 @@ export default function AdminUsersPage() {
     setError('');
     setMessage('');
     try {
-      const { data } = await sendWithCsrf('patch', `/api/admin/users/${account.id}/status`, { active });
+      const { data } = await sendWithCsrf('patch', `/api/admin/users/${encodeURIComponent(account.id)}/status`, { active });
       setResults((current) => ({ ...current, items: current.items.map((item) => item.id === data.id ? data : item) }));
       setMessage(active ? 'Account activated.' : 'Account deactivated.');
     } catch (error) {

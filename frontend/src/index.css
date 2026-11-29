@@ -611,6 +611,7 @@ button.primary-link {
 }
 
 .status-badge[data-status="REJECTED"],
+.status-badge[data-status="CANCELLED"],
 .status-badge[data-status="SUSPENDED"],
 .status-badge[data-status="INACTIVE"] {
   color: #8d3030;

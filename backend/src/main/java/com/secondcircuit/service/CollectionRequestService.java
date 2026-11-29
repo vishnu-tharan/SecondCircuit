@@ -125,7 +125,7 @@ public class CollectionRequestService {
         if (scope != null) query.addCriteria(scope);
         if (filters.status() != null) query.addCriteria(Criteria.where("status").is(filters.status()));
         if (!search.isEmpty()) {
-            Pattern text = Pattern.compile(Pattern.quote(search), Pattern.CASE_INSENSITIVE);
+            Pattern text = Pattern.compile(Pattern.quote(search), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
             query.addCriteria(new Criteria().orOperator(Criteria.where("requestNumber").regex(text),
                     Criteria.where("centerName").regex(text)));
         }
@@ -155,9 +155,15 @@ public class CollectionRequestService {
 
     public RequestDtos.Details reviewDetails(String id) {
         var request = requests.findById(id).orElseThrow(CollectionRequestService::requestNotFound);
+        var history = request.getActivityHistory().stream()
+                .map(entry -> entry.action() == CollectionRequest.Action.SCHEDULED
+                        ? new CollectionRequest.Activity(entry.action(), entry.previousStatus(), entry.newStatus(),
+                                entry.performedBy(), entry.performedByName(), null, entry.timestamp())
+                        : entry)
+                .toList();
         return new RequestDtos.Details(RequestDtos.Summary.from(request), request.getCenterId(), request.getDevices(),
                 null, null, null, null, request.getRejectionReason(), request.getCancellationReason(),
-                request.getActivityHistory(), false, false, List.of(), null, request.getReceivedAt(),
+                history, false, false, List.of(), null, request.getReceivedAt(),
                 request.getCompletedAt(), request.getVersion());
     }
 
@@ -280,6 +286,9 @@ public class CollectionRequestService {
         if (received.quantity() == 0 && received.weightKg().signum() != 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Use zero measured weight for items that were not received.");
         }
+        if (received.quantity() > 0 && received.weightKg().signum() == 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter a measured weight greater than zero for " + device.name() + ".");
+        }
         return device.withReceipt(received.quantity(), received.weightKg(), received.discrepancyNotes());
     }
 
@@ -310,9 +319,14 @@ public class CollectionRequestService {
         if (request.getStatus() == Status.CANCELLED) {
             return assignedDetails(request, center);
         }
-        requireStatus(request, Status.SCHEDULED, "Center staff can cancel a scheduled request after coordinating with the user.");
+        boolean canStaffCancel = request.getStatus() == Status.SCHEDULED
+                || (request.getStatus() == Status.ACCEPTED && !center.isActive());
+        if (!canStaffCancel) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Center staff can cancel a scheduled request after coordinating with the user.");
+        }
         if (input.reason() == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter the reason for cancelling this scheduled request.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Enter the reason for cancelling this request.");
         }
         request.cancel(userId, users.profile(userId).name(), input.reason());
         return assignedDetails(requests.save(request), center);
@@ -379,7 +393,7 @@ public class CollectionRequestService {
     private static RequestDtos.Details assignedDetails(CollectionRequest request, RecyclingCenter center) {
         List<StaffAction> actions = switch (request.getStatus()) {
             case PENDING -> center.isActive() ? List.of(StaffAction.ACCEPT, StaffAction.REJECT) : List.of(StaffAction.REJECT);
-            case ACCEPTED -> center.isActive() ? List.of(StaffAction.SCHEDULE) : List.of();
+            case ACCEPTED -> center.isActive() ? List.of(StaffAction.SCHEDULE) : List.of(StaffAction.CANCEL);
             case SCHEDULED -> List.of(StaffAction.RECEIVE, StaffAction.CANCEL);
             case RECEIVED -> List.of(StaffAction.START_PROCESSING);
             case PROCESSING -> request.allReceivedDevicesHaveOutcomes()

@@ -27,6 +27,9 @@ public final class UserDtos {
             if (email != null) {
                 email = email.strip();
             }
+            if (phone != null) {
+                phone = phone.strip();
+            }
         }
     }
 
@@ -35,6 +38,12 @@ public final class UserDtos {
             @NotBlank @Pattern(regexp = PHONE_PATTERN, message = "Enter a valid phone number") String phone,
             @NotBlank @Size(max = 80) String district,
             @NotBlank @Size(max = 100) String town) {
+
+        public ProfileUpdate {
+            if (phone != null) {
+                phone = phone.strip();
+            }
+        }
     }
 
     public record Profile(String id, String name, String email, String phone, String district,

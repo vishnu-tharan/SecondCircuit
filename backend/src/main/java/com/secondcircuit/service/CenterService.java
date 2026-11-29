@@ -43,6 +43,18 @@ public class CenterService {
         }
         ensureOwnerIndex();
         String reference = input.registrationReference() == null ? "" : input.registrationReference().strip();
+        var existing = centers.findByOwnerId(ownerId);
+        if (existing.isPresent()) {
+            RecyclingCenter center = existing.get();
+            if (center.getVerificationStatus() != VerificationStatus.REJECTED) {
+                throw new ApiException(HttpStatus.CONFLICT, "You already have a recycling center application.");
+            }
+            center.resubmit(input.name().strip(), input.contactPerson().strip(),
+                    input.email().toLowerCase(Locale.ROOT), input.phone(), input.district().strip(), input.town().strip(),
+                    input.address().strip(), input.openingHours().strip(), input.description().strip(),
+                    input.acceptedCategories(), input.services(), input.pickupAvailable(), input.dropOffAvailable(), reference);
+            return CenterDtos.ApplicationStatus.from(centers.save(center));
+        }
         RecyclingCenter application = new RecyclingCenter(ownerId, input.name().strip(), input.contactPerson().strip(),
                 input.email().toLowerCase(Locale.ROOT), input.phone(), input.district().strip(), input.town().strip(),
                 input.address().strip(), input.openingHours().strip(), input.description().strip(),
@@ -135,7 +147,7 @@ public class CenterService {
 
     public CenterDtos.Review reject(String id, String reviewerId, String reason) {
         RecyclingCenter center = findCenter(id);
-        if (center.getVerificationStatus() != VerificationStatus.PENDING) {
+        if (center.getVerificationStatus() != VerificationStatus.PENDING && !center.isInApproval()) {
             throw new ApiException(HttpStatus.CONFLICT, "Only pending applications can be rejected.");
         }
         center.recordDecision(VerificationStatus.REJECTED, reviewerId, reason.strip());

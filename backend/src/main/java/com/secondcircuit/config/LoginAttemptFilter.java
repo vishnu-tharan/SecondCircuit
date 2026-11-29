@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -21,7 +21,7 @@ class LoginAttemptFilter extends OncePerRequestFilter {
     private static final int MAX_ADDRESSES = 4096;
     private static final PathPatternRequestMatcher LOGIN =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/login");
-    private final Map<String, Attempts> attempts = new HashMap<>();
+    private final Map<String, Attempts> attempts = new LinkedHashMap<>();
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -53,7 +53,11 @@ class LoginAttemptFilter extends OncePerRequestFilter {
             if (attempts.size() >= MAX_ADDRESSES) {
                 attempts.values().removeIf(entry -> !entry.expiresAt().isAfter(now));
                 if (attempts.size() >= MAX_ADDRESSES) {
-                    return false;
+                    var oldest = attempts.keySet().iterator();
+                    if (oldest.hasNext()) {
+                        oldest.next();
+                        oldest.remove();
+                    }
                 }
             }
             current = new Attempts(0, now.plus(WINDOW));

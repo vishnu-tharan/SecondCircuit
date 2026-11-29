@@ -86,7 +86,7 @@ export default function RequestsPage({ assigned = false, admin = false }) {
         </div>
         {dateError && <p id="request-date-error" className="form-error" role="alert">{dateError}</p>}
         <div className="directory-actions">
-          <button type="submit">Apply filters</button>
+          <button className="primary-link" type="submit">Apply filters</button>
           <button className="secondary-button" type="button" onClick={(event) => {
             event.currentTarget.form.reset();
             setDateError('');

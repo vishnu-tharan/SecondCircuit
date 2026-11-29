@@ -123,4 +123,30 @@ public class RecyclingCenter {
         this.openingHours = openingHours;
         updatedAt = Instant.now();
     }
+
+    public void resubmit(String name, String contactPerson, String email, String phone, String district, String town,
+            String address, String openingHours, String description, Set<DeviceCategory> acceptedCategories,
+            Set<Service> services, boolean pickupAvailable, boolean dropOffAvailable, String registrationReference) {
+        this.name = name;
+        this.contactPerson = contactPerson;
+        this.email = email;
+        this.phone = phone;
+        this.district = district;
+        this.town = town;
+        this.address = address;
+        this.openingHours = openingHours;
+        this.description = description;
+        this.acceptedCategories = Set.copyOf(acceptedCategories);
+        this.services = Set.copyOf(services);
+        this.pickupAvailable = pickupAvailable;
+        this.dropOffAvailable = dropOffAvailable;
+        this.registrationReference = registrationReference;
+        this.verificationStatus = VerificationStatus.PENDING;
+        this.verificationNotes = null;
+        this.verifiedBy = null;
+        this.verifiedAt = null;
+        this.active = false;
+        this.createdAt = Instant.now();
+        this.updatedAt = createdAt;
+    }
 }

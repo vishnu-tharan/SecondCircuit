@@ -410,6 +410,26 @@ class CollectionRequestServiceTest {
     }
 
     @Test
+    void suspendedCenterCanCancelAcceptedRequestWithReason() throws Exception {
+        var center = approvedCenter(true, true);
+        center.recordDecision(RecyclingCenter.VerificationStatus.SUSPENDED, "admin", null);
+        var request = savedRequest();
+        request.accept(OPERATOR, "Tharan");
+        assign(request, center);
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+
+        mvc.perform(get("/api/requests/" + ID).with(staff))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.staffActions[0]").value("CANCEL"));
+        mvc.perform(action("cancel").with(staff).with(csrf()).content("{}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(cancellation().with(staff).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.status").value("CANCELLED"));
+        verify(requests).save(request);
+    }
+
+    @Test
     void reportsConcurrentStateChangesWithoutRetryingTheStaleWrite() throws Exception {
         var request = savedRequest();
         assign(request, approvedCenter(true, true));
@@ -459,7 +479,36 @@ class CollectionRequestServiceTest {
                 "\"quantity\":0,\"weightKg\":0.4,\"discrepancyNotes\":\"Not delivered\"");
         mvc.perform(action("receive").with(staff).with(csrf()).content(zeroWithWeight))
                 .andExpect(status().isBadRequest());
+        String positiveWithZeroWeight = RECEIPT.replace("\"weightKg\":0.4", "\"weightKg\":0");
+        mvc.perform(action("receive").with(staff).with(csrf()).content(positiveWithZeroWeight))
+                .andExpect(status().isBadRequest());
         verify(requests, never()).save(any(CollectionRequest.class));
+    }
+
+    @Test
+    void returnsConsistentJsonErrorsForMissingHeadersAndBadParameters() throws Exception {
+        var owner = account(OWNER);
+        mvc.perform(post("/api/requests").contentType(MediaType.APPLICATION_JSON).content(PICKUP)
+                        .with(owner).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").exists());
+        mvc.perform(get("/api/requests").param("status", "UNKNOWN").with(owner))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").exists());
+    }
+
+    @Test
+    void redactsCollectionInstructionsFromAdminActivityHistory() throws Exception {
+        var request = savedRequest();
+        request.accept(OPERATOR, "Tharan");
+        request.schedule(OPERATOR, "Tharan", TOMORROW.toString(), "Private gate code 1234");
+        when(requests.findById(ID)).thenReturn(Optional.of(request));
+
+        mvc.perform(get("/api/requests/" + ID).with(account("reviewer", User.Role.ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.collectionInstructions").doesNotExist())
+                .andExpect(jsonPath("$.activityHistory[2].action").value("SCHEDULED"))
+                .andExpect(jsonPath("$.activityHistory[2].notes").doesNotExist());
     }
 
     @Test

@@ -119,6 +119,20 @@ class AdminControllerTest {
     }
 
     @Test
+    void incompleteApprovalCanBeRejectedWithAReason() throws Exception {
+        RecyclingCenter center = pendingCenter();
+        center.recordDecision(VerificationStatus.APPROVED, ADMIN, null);
+        when(centers.findById("center-id")).thenReturn(Optional.of(center));
+        when(centers.save(center)).thenReturn(center);
+
+        mvc.perform(patch(CENTER + "/reject").with(user(ADMIN).roles("ADMIN")).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Operator account deactivated.\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.center.verificationStatus").value("REJECTED"))
+                .andExpect(jsonPath("$.approvalIncomplete").value(false));
+    }
+
+    @Test
     void suspensionRemovesActiveStatusAndPreservesOperatorAccess() throws Exception {
         RecyclingCenter center = pendingCenter();
         center.recordDecision(VerificationStatus.APPROVED, ADMIN, null);
@@ -131,6 +145,14 @@ class AdminControllerTest {
                 .andExpect(jsonPath("$.center.verificationStatus").value("SUSPENDED"))
                 .andExpect(jsonPath("$.center.active").value(false));
         assertThat(center.allowsOperatorAccess()).isTrue();
+    }
+
+    @Test
+    void rejectsOverflowingPageNumbersOnAdminLists() throws Exception {
+        mvc.perform(get("/api/admin/users").param("page", "200000000").with(user(ADMIN).roles("ADMIN")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/centers").param("page", "200000000").with(user(ADMIN).roles("ADMIN")))
+                .andExpect(status().isBadRequest());
     }
 
     private static User account(String id, User.Role role) {

@@ -128,6 +128,14 @@ public class UserService implements UserDetailsService {
         if (!active && id.equals(reviewerId)) {
             throw new ApiException(HttpStatus.CONFLICT, "Keep your own administrator account active.");
         }
+        if (!active) {
+            centers.findByOwnerId(id)
+                    .filter(center -> center.getVerificationStatus() == RecyclingCenter.VerificationStatus.APPROVED && center.isActive())
+                    .ifPresent(center -> {
+                        center.recordDecision(RecyclingCenter.VerificationStatus.SUSPENDED, reviewerId, null);
+                        centers.save(center);
+                    });
+        }
         Query query = Query.query(Criteria.where("id").is(id));
         Update update = new Update().set("active", active).set("updatedAt", Instant.now());
         User user = mongo.findAndModify(query, update, FindAndModifyOptions.options().returnNew(true), User.class);

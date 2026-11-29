@@ -70,7 +70,7 @@ public class AdminController {
     }
 
     private static PageRequest pageRequest(int page, Sort sort) {
-        if (page < 0) {
+        if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Choose a valid page.");
         }
         return PageRequest.of(page, PAGE_SIZE, sort);
