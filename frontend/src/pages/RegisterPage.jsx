@@ -65,7 +65,7 @@ export default function RegisterPage() {
             {busy ? 'Creating account…' : 'Create account'}
           </button>
         </form>
-        <p>Already have an account? <Link to="/sign-in">Sign in</Link></p>
+        <p>Already have an account? <Link to="/sign-in" state={state}>Sign in</Link></p>
       </section>
     </main>
   );
