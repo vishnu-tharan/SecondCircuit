@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import api, { errorMessage } from '../api.js';
 import StatusBadge from '../components/StatusBadge.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const serviceNames = {
   REPAIR: 'Repair',
@@ -12,6 +13,7 @@ const serviceNames = {
 };
 
 export default function CenterDetailsPage() {
+  const { user } = useAuth();
   const { id } = useParams();
   const { state } = useLocation();
   const [view, setView] = useState({ kind: 'loading' });
@@ -75,6 +77,11 @@ export default function CenterDetailsPage() {
               {center.acceptedCategories.map(({ value, label }) => <li key={value}>{label}</li>)}
             </ul>
           </section>
+          {(!user || user.role === 'USER') && (
+            <Link className="primary-link" to={`/requests/new?${new URLSearchParams({ center: center.id })}`}>
+              Start a collection request
+            </Link>
+          )}
         </>
       )}
     </main>

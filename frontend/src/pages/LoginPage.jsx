@@ -10,8 +10,11 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const returnPath = location.state?.from;
-  const accountPages = ['/profile', '/center-application', '/center-profile', '/admin/centers', '/admin/users'];
-  const destination = accountPages.includes(returnPath) ? returnPath : '/dashboard';
+  const accountPages = ['/profile', '/center-application', '/center-profile', '/admin/centers', '/admin/users', '/requests', '/requests/new'];
+  const requestDetails = /^\/requests\/[a-z0-9-]+$/i.test(returnPath ?? '');
+  const destination = accountPages.includes(returnPath) || requestDetails
+    ? { pathname: returnPath, search: location.state?.query ?? '' }
+    : '/dashboard';
 
   if (user) {
     return <Navigate to={destination} replace />;
@@ -47,7 +50,7 @@ export default function LoginPage() {
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
-        <p>New to SecondCircuit? <Link to="/register">Create an account</Link></p>
+        <p>New to SecondCircuit? <Link to="/register" state={location.state}>Create an account</Link></p>
       </section>
     </main>
   );

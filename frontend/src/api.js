@@ -5,9 +5,9 @@ const api = axios.create({
   timeout: 5000,
 });
 
-export async function sendWithCsrf(method, url, data) {
+export async function sendWithCsrf(method, url, data, headers = {}) {
   const { data: csrf } = await api.get('/api/auth/csrf');
-  return api.request({ method, url, data, headers: { [csrf.headerName]: csrf.token } });
+  return api.request({ method, url, data, headers: { ...headers, [csrf.headerName]: csrf.token } });
 }
 
 export function errorMessage(error, fallback) {

@@ -8,6 +8,7 @@ export default function DashboardLayout() {
       <nav className="account-nav" aria-label="Account navigation">
         <NavLink to="/dashboard">Dashboard</NavLink>
         <NavLink to="/profile">Profile</NavLink>
+        {user.role !== 'ADMIN' && <NavLink to="/requests">My requests</NavLink>}
         {user.role !== 'ADMIN' && <NavLink to="/center-application">Center application</NavLink>}
         {user.role === 'CENTER_STAFF' && <NavLink to="/center-profile">Center profile</NavLink>}
         {user.role === 'ADMIN' && <>

@@ -17,7 +17,7 @@ export default function ProtectedRoute({ roles }) {
     );
   }
   if (!user) {
-    return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/sign-in" replace state={{ from: location.pathname, query: location.search }} />;
   }
   if (roles && !roles.includes(user.role)) {
     return <Navigate to="/dashboard" replace />;

@@ -1,0 +1,284 @@
+package com.secondcircuit;
+
+import com.secondcircuit.config.SecurityConfig;
+import com.secondcircuit.controller.CollectionRequestController;
+import com.secondcircuit.dto.UserDtos;
+import com.secondcircuit.model.CollectionRequest;
+import com.secondcircuit.model.DeviceCategory;
+import com.secondcircuit.model.RecyclingCenter;
+import com.secondcircuit.model.User;
+import com.secondcircuit.repository.CollectionRequestRepository;
+import com.secondcircuit.repository.RecyclingCenterRepository;
+import com.secondcircuit.service.CollectionRequestService;
+import com.secondcircuit.service.UserService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import org.bson.Document;
+import org.bson.types.Decimal128;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.convert.MappingMongoConverter;
+import org.springframework.data.mongodb.core.convert.MongoCustomConversions;
+import org.springframework.data.mongodb.core.convert.NoOpDbRefResolver;
+import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(CollectionRequestController.class)
+@Import({SecurityConfig.class, CollectionRequestService.class})
+class CollectionRequestServiceTest {
+
+    private static final String OWNER = "owner-1";
+    private static final String ID = "request-1";
+    private static final String KEY = "32510a02-ec53-4d0f-b723-755be197e650";
+    private static final LocalDate TOMORROW = LocalDate.now(ZoneId.of("Asia/Colombo")).plusDays(1);
+    private static final String PICKUP = """
+            {"centerId":"center-1","collectionMethod":"PICKUP","preferredDate":"%s",
+             "collectionAddress":"Station Road, Vavuniya","contactPhone":"077 123 4567","notes":"Call on arrival",
+             "devices":[{"name":"Dell Latitude","category":"LAPTOPS_AND_TABLETS","brand":"Dell","condition":"WORKING",
+             "quantity":1,"estimatedWeightKg":2.5},
+             {"name":"Old mobile phone","category":"MOBILE_PHONES","condition":"NOT_WORKING","quantity":2}]}
+            """.formatted(TOMORROW);
+
+    @Autowired
+    private MockMvc mvc;
+    @MockitoBean
+    private CollectionRequestRepository requests;
+    @MockitoBean
+    private RecyclingCenterRepository centers;
+    @MockitoBean
+    private UserService users;
+    @MockitoBean
+    private MongoTemplate mongo;
+
+    @BeforeEach
+    void fixtures() {
+        when(mongo.indexOps(CollectionRequest.class)).thenReturn(mock(IndexOperations.class));
+        when(centers.findById("center-1")).thenReturn(Optional.of(approvedCenter(true, true)));
+        when(requests.insert(any(CollectionRequest.class))).thenAnswer(invocation -> {
+            CollectionRequest request = invocation.getArgument(0);
+            ReflectionTestUtils.setField(request, "id", ID);
+            return request;
+        });
+    }
+
+    @Test
+    void createsPendingPickupWithMultipleDevicesAndActivity() throws Exception {
+        mvc.perform(submit(PICKUP).with(account(OWNER)).with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.summary.requestNumber").value(org.hamcrest.Matchers.matchesPattern("SC-\\d{4}-\\d{6}")))
+                .andExpect(jsonPath("$.summary.status").value("PENDING"))
+                .andExpect(jsonPath("$.summary.collectionMethod").value("PICKUP"))
+                .andExpect(jsonPath("$.devices.length()").value(2))
+                .andExpect(jsonPath("$.devices[0].estimatedWeightKg").value(2.5))
+                .andExpect(jsonPath("$.collectionAddress").value("Station Road, Vavuniya"))
+                .andExpect(jsonPath("$.activityHistory[0].action").value("SUBMITTED"))
+                .andExpect(jsonPath("$.activityHistory[0].performedByName").value("Vishnu"))
+                .andExpect(jsonPath("$.submissionFingerprint").doesNotExist());
+    }
+
+    @Test
+    void dropOffDropsPickupOnlyInformation() throws Exception {
+        mvc.perform(submit(PICKUP.replace("PICKUP", "DROP_OFF")).with(account(OWNER)).with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.summary.collectionMethod").value("DROP_OFF"))
+                .andExpect(jsonPath("$.collectionAddress").doesNotExist())
+                .andExpect(jsonPath("$.contactPhone").doesNotExist())
+                .andExpect(jsonPath("$.notes").doesNotExist());
+    }
+
+    @Test
+    void rejectsInvalidQuantityWeightAndUnacceptedCategory() throws Exception {
+        var owner = account(OWNER);
+        mvc.perform(submit(PICKUP.replace("\"quantity\":1", "\"quantity\":-1")).with(owner).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submit(PICKUP.replace("2.5", "-0.5")).with(owner).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submit(PICKUP.replace("2.5", "2.5001")).with(owner).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submit(PICKUP.replace("MOBILE_PHONES", "PRINTERS_AND_SCANNERS")).with(owner).with(csrf()))
+                .andExpect(status().isBadRequest());
+        verify(requests, never()).insert(any(CollectionRequest.class));
+    }
+
+    @Test
+    void requiresSupportedHandoverAndPickupDetailsAndValidDate() throws Exception {
+        var owner = account(OWNER);
+        mvc.perform(submit(PICKUP.replace("Station Road, Vavuniya", "")).with(owner).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(submit(PICKUP.replace(TOMORROW.toString(), TOMORROW.minusDays(2).toString())).with(owner).with(csrf()))
+                .andExpect(status().isBadRequest());
+        when(centers.findById("center-1")).thenReturn(Optional.of(approvedCenter(false, true)));
+        mvc.perform(submit(PICKUP).with(owner).with(csrf())).andExpect(status().isBadRequest());
+        verify(requests, never()).insert(any(CollectionRequest.class));
+    }
+
+    @Test
+    void refusesRequestsToSuspendedCenters() throws Exception {
+        var center = approvedCenter(true, true);
+        center.recordDecision(RecyclingCenter.VerificationStatus.SUSPENDED, "admin", null);
+        when(centers.findById("center-1")).thenReturn(Optional.of(center));
+        mvc.perform(submit(PICKUP).with(account(OWNER)).with(csrf())).andExpect(status().isConflict());
+        verify(requests, never()).insert(any(CollectionRequest.class));
+    }
+
+    @Test
+    void replayReturnsExistingRequestAndRejectsDifferentDataForTheSameKey() throws Exception {
+        var saved = new AtomicReference<CollectionRequest>();
+        when(requests.findByUserIdAndSubmissionKey(OWNER, KEY)).thenAnswer(invocation -> Optional.ofNullable(saved.get()));
+        when(requests.insert(any(CollectionRequest.class))).thenAnswer(invocation -> {
+            CollectionRequest request = invocation.getArgument(0);
+            ReflectionTestUtils.setField(request, "id", ID);
+            saved.set(request);
+            return request;
+        });
+
+        var owner = account(OWNER);
+        mvc.perform(submit(PICKUP).with(owner).with(csrf())).andExpect(status().isCreated());
+        mvc.perform(submit(PICKUP.replace("2.5", "2.500")).with(owner).with(csrf()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary.id").value(ID));
+        mvc.perform(submit(PICKUP.replace("Call on arrival", "Changed instructions")).with(owner).with(csrf()))
+                .andExpect(status().isConflict());
+        verify(requests).insert(any(CollectionRequest.class));
+    }
+
+    @Test
+    void retriesAReferenceCollision() throws Exception {
+        when(requests.insert(any(CollectionRequest.class))).thenThrow(new DuplicateKeyException("Reference collision"))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        mvc.perform(submit(PICKUP).with(account(OWNER)).with(csrf())).andExpect(status().isCreated());
+        verify(requests, times(2)).insert(any(CollectionRequest.class));
+    }
+
+    @Test
+    void listsOnlyOwnerRequestsAndProtectsPrivateDetails() throws Exception {
+        var request = savedRequest();
+        when(requests.findByUserId(eq(OWNER), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(request)));
+        when(requests.findByIdAndUserId(ID, OWNER)).thenReturn(Optional.of(request));
+        mvc.perform(get("/api/requests")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/requests").with(account(OWNER))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(ID)).andExpect(jsonPath("$.items[0].collectionAddress").doesNotExist());
+        mvc.perform(get("/api/requests/" + ID).with(account("different-account"))).andExpect(status().isNotFound());
+        mvc.perform(cancellation().with(account("different-account")).with(csrf())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/requests/" + ID).with(account(OWNER))).andExpect(status().isOk());
+        verify(requests, never()).save(any(CollectionRequest.class));
+    }
+
+    @Test
+    void recordsCancellationOnlyOnceAndRejectsSchedulingConflict() throws Exception {
+        var request = savedRequest();
+        when(requests.findByIdAndUserId(ID, OWNER)).thenReturn(Optional.of(request));
+        when(requests.save(request)).thenReturn(request);
+        var owner = account(OWNER);
+
+        mvc.perform(cancellation().with(owner)).andExpect(status().isForbidden());
+        mvc.perform(cancellation().with(owner).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.canCancel").value(false))
+                .andExpect(jsonPath("$.activityHistory[1].action").value("CANCELLED"))
+                .andExpect(jsonPath("$.activityHistory[1].previousStatus").value("PENDING"));
+        mvc.perform(cancellation().with(owner).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.activityHistory.length()").value(2));
+        ReflectionTestUtils.setField(request, "status", CollectionRequest.Status.SCHEDULED);
+        mvc.perform(cancellation().with(owner).with(csrf())).andExpect(status().isConflict());
+        verify(requests).save(request);
+    }
+
+    @Test
+    void mapsEmbeddedDevicesAndHistoryWithDecimalWeight() throws Exception {
+        var context = new MongoMappingContext();
+        var conversions = MongoCustomConversions.create(configuration -> { });
+        context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
+        context.afterPropertiesSet();
+        var converter = new MappingMongoConverter(NoOpDbRefResolver.INSTANCE, context);
+        converter.setCustomConversions(conversions);
+        converter.afterPropertiesSet();
+        var device = new CollectionRequest.Device("laptop-1", "Dell Latitude", DeviceCategory.LAPTOPS_AND_TABLETS,
+                "Dell", null, CollectionRequest.Condition.WORKING, 1, new BigDecimal("2.125"), null, null);
+        var request = new CollectionRequest("SC-2026-123456", OWNER, "Vishnu", approvedCenter(true, true), KEY,
+                "fingerprint", List.of(device), RecyclingCenter.CollectionMethod.DROP_OFF, null, null, TOMORROW.toString(), null);
+        request.cancel("Vishnu", "I can reuse it");
+
+        var stored = new Document();
+        converter.write(request, stored);
+        assertThat(stored.getList("devices", Document.class).getFirst().get("estimatedWeightKg"))
+                .isEqualTo(new Decimal128(new BigDecimal("2.125")));
+        var restored = converter.read(CollectionRequest.class, stored);
+        assertThat(restored.getPreferredDate()).isEqualTo(TOMORROW.toString());
+        assertThat(restored.getDevices()).containsExactly(device);
+        assertThat(restored.getActivityHistory()).extracting(CollectionRequest.Activity::action)
+                .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.CANCELLED);
+    }
+
+    private MockHttpServletRequestBuilder submit(String body) {
+        return post("/api/requests").header("Idempotency-Key", KEY).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletRequestBuilder cancellation() {
+        return patch("/api/requests/" + ID + "/cancel").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"I can reuse it\"}");
+    }
+
+    private RequestPostProcessor account(String id) {
+        User account = new User(id, "Vishnu", "vishnu@example.com", "test-hash",
+                "077 123 4567", "Vavuniya", "Vavuniya", User.Role.USER);
+        when(users.findActiveAccount(id)).thenReturn(Optional.of(account));
+        when(users.effectiveRole(account)).thenReturn(User.Role.USER);
+        when(users.profile(id)).thenReturn(UserDtos.Profile.from(account));
+        return user(id);
+    }
+
+    private static RecyclingCenter approvedCenter(boolean pickup, boolean dropOff) {
+        var center = new RecyclingCenter("operator", "Vavuniya Green Technology Center", "Tharan",
+                "center@example.com", "024 123 4567", "Vavuniya", "Vavuniya", "Station Road", "Weekdays",
+                "Collects used electronics.", Set.of(DeviceCategory.MOBILE_PHONES, DeviceCategory.LAPTOPS_AND_TABLETS),
+                Set.of(RecyclingCenter.Service.RECYCLING), pickup, dropOff, "");
+        ReflectionTestUtils.setField(center, "id", "center-1");
+        center.recordDecision(RecyclingCenter.VerificationStatus.APPROVED, "admin", null);
+        center.activate();
+        return center;
+    }
+
+    private static CollectionRequest savedRequest() {
+        var request = new CollectionRequest("SC-2026-123456", OWNER, "Vishnu", approvedCenter(true, true),
+                UUID.randomUUID().toString(), "fingerprint", List.of(), RecyclingCenter.CollectionMethod.PICKUP,
+                "Station Road", "077 123 4567", TOMORROW.toString(), null);
+        ReflectionTestUtils.setField(request, "id", ID);
+        return request;
+    }
+}

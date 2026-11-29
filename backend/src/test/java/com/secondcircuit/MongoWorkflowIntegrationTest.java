@@ -1,0 +1,106 @@
+package com.secondcircuit;
+
+import com.mongodb.ConnectionString;
+import com.secondcircuit.dto.RequestDtos;
+import com.secondcircuit.dto.UserDtos;
+import com.secondcircuit.model.CollectionRequest;
+import com.secondcircuit.model.DeviceCategory;
+import com.secondcircuit.model.RecyclingCenter;
+import com.secondcircuit.repository.CollectionRequestRepository;
+import com.secondcircuit.repository.RecyclingCenterRepository;
+import com.secondcircuit.repository.UserRepository;
+import com.secondcircuit.service.CollectionRequestService;
+import com.secondcircuit.service.UserService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest
+@TestPropertySource("classpath:/application-test.properties")
+@EnabledIfEnvironmentVariable(named = "MONGODB_TEST_URI", matches = ".+")
+class MongoWorkflowIntegrationTest {
+
+    @DynamicPropertySource
+    static void mongoConfiguration(DynamicPropertyRegistry registry) {
+        String uri = System.getenv("MONGODB_TEST_URI");
+        if (!"secondcircuit_test".equals(new ConnectionString(uri).getDatabase())) {
+            throw new IllegalArgumentException("MONGODB_TEST_URI must select the secondcircuit_test database.");
+        }
+        registry.add("spring.mongodb.uri", () -> uri);
+    }
+
+    @Autowired
+    private CollectionRequestService service;
+    @Autowired
+    private UserService users;
+    @Autowired
+    private CollectionRequestRepository requests;
+    @Autowired
+    private RecyclingCenterRepository centers;
+    @Autowired
+    private UserRepository userRepository;
+
+    @Test
+    void concurrentRetriesCreateOneRequestAndCancellationPersistsWithActivity() throws Exception {
+        UUID submissionKey = UUID.randomUUID();
+        var user = users.register(new UserDtos.Registration("Tharan", "tharan+" + submissionKey + "@example.com",
+                "077 123 4567", "Vavuniya", "Vavuniya", "MongoTestPassword21", "MongoTestPassword21"));
+        var center = new RecyclingCenter("operator-" + submissionKey, "Vavuniya Green Technology Center", "Tharan",
+                "center@example.com", "024 123 4567", "Vavuniya", "Vavuniya", "Station Road", "Weekdays",
+                "Collects used electronics.", Set.of(DeviceCategory.LAPTOPS_AND_TABLETS),
+                Set.of(RecyclingCenter.Service.RECYCLING), false, true, "");
+        center.recordDecision(RecyclingCenter.VerificationStatus.APPROVED, "test-admin", null);
+        center.activate();
+        String centerId = centers.insert(center).getId();
+        var device = new RequestDtos.DeviceInput("Dell Latitude", DeviceCategory.LAPTOPS_AND_TABLETS, "Dell", null,
+                CollectionRequest.Condition.WORKING, 1, new BigDecimal("2.125"), null, null);
+        var input = new RequestDtos.Create(centerId, List.of(device), RecyclingCenter.CollectionMethod.DROP_OFF,
+                LocalDate.now(ZoneId.of("Asia/Colombo")).plusDays(1), null, null, null);
+
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var first = workers.submit(() -> { start.await(); return service.create(user.id(), submissionKey, input); });
+            var second = workers.submit(() -> { start.await(); return service.create(user.id(), submissionKey, input); });
+            start.countDown();
+            var one = first.get(30, TimeUnit.SECONDS);
+            var two = second.get(30, TimeUnit.SECONDS);
+            String id = one.request().summary().id();
+            assertThat(id).isNotBlank().isEqualTo(two.request().summary().id());
+            assertThat(List.of(one.created(), two.created())).containsExactlyInAnyOrder(true, false);
+            assertThat(service.list(user.id(), 0).items()).hasSize(1);
+
+            CollectionRequest stale = requests.findById(id).orElseThrow();
+            assertThat(stale.getDevices().getFirst().estimatedWeightKg()).isEqualByComparingTo("2.125");
+            service.cancel(user.id(), id, new RequestDtos.Cancellation("I can reuse it"));
+            var latest = service.details(user.id(), id);
+            assertThat(latest.summary().status()).isEqualTo(CollectionRequest.Status.CANCELLED);
+            assertThat(latest.activityHistory()).extracting(CollectionRequest.Activity::action)
+                    .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.CANCELLED);
+
+            stale.cancel(user.name(), "Stale edit");
+            assertThatThrownBy(() -> requests.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
+        } finally {
+            requests.findByUserIdAndSubmissionKey(user.id(), submissionKey.toString())
+                    .ifPresent(request -> requests.deleteById(request.getId()));
+            centers.deleteById(centerId);
+            userRepository.deleteById(user.id());
+        }
+    }
+}

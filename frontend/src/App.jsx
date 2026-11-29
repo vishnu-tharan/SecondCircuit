@@ -11,6 +11,7 @@ import CenterApplicationPage from './pages/CenterApplicationPage.jsx';
 import CenterDetailsPage from './pages/CenterDetailsPage.jsx';
 import CenterProfilePage from './pages/CenterProfilePage.jsx';
 import CentersPage from './pages/CentersPage.jsx';
+import CreateRequestPage from './pages/CreateRequestPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -18,6 +19,8 @@ import NotFoundPage from './pages/NotFoundPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import RecyclingGuidePage from './pages/RecyclingGuidePage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
+import RequestDetailsPage from './pages/RequestDetailsPage.jsx';
+import RequestsPage from './pages/RequestsPage.jsx';
 
 export default function App() {
   return (
@@ -36,8 +39,13 @@ export default function App() {
             <Route element={<DashboardLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/profile" element={<ProfilePage />} />
+              <Route element={<ProtectedRoute roles={['USER']} />}>
+                <Route path="/requests/new" element={<CreateRequestPage />} />
+              </Route>
               <Route element={<ProtectedRoute roles={['USER', 'CENTER_STAFF']} />}>
                 <Route path="/center-application" element={<CenterApplicationPage />} />
+                <Route path="/requests" element={<RequestsPage />} />
+                <Route path="/requests/:id" element={<RequestDetailsPage />} />
               </Route>
               <Route element={<ProtectedRoute roles={['CENTER_STAFF']} />}>
                 <Route path="/center-profile" element={<CenterProfilePage />} />

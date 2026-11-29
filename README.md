@@ -14,6 +14,12 @@ Phase 5 adds **Recycling centers** and **Users** to the administrator dashboard.
 
 Phase 6 adds the public **Recycling centers** directory at `/centers`. Visitors can search by center name, district, town, device category, and collection method. An active, approved center has a details page with its address, public contact details, opening hours, and services. Directory approval reflects SecondCircuit’s review.
 
+Phase 7 lets users choose an approved center and request pickup or drop-off for multiple devices. Select **Start a collection request** on a center's details page or **New request** under **My requests**. Review your entries before submitting. The request details show the reference, status, devices, and activity. You can cancel your own pending or accepted request there.
+
+API clients include a UUID in the `Idempotency-Key` header on `POST /api/requests`. Reuse that key when retrying the same submission. Use a new key for a different request.
+
+To include the MongoDB workflow test, set `MONGODB_TEST_URI` to a separate test database named `secondcircuit_test` before running Maven tests. The test uses and removes its own fixtures.
+
 ## Requirements
 
 - JDK 21. Set `JAVA_HOME` to the JDK 21 directory.

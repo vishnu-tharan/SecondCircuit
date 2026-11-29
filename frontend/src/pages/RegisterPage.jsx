@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { errorMessage, sendWithCsrf } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function RegisterPage() {
   const { user, status } = useAuth();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -27,7 +28,7 @@ export default function RegisterPage() {
     setBusy(true);
     try {
       const { data } = await sendWithCsrf('post', '/api/auth/register', values);
-      navigate('/sign-in', { replace: true, state: { registered: true, email: data.email } });
+      navigate('/sign-in', { replace: true, state: { from: state?.from, query: state?.query, registered: true, email: data.email } });
     } catch (error) {
       setError(errorMessage(error, 'Could not create your account. Please try again.'));
       setFieldErrors(error.response?.data?.fields ?? {});

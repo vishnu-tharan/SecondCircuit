@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import api, { errorMessage } from '../api.js';
+import RequestActions from '../components/RequestActions.jsx';
+import RequestTimeline from '../components/RequestTimeline.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+
+function formatLabel(code) {
+  const label = code.toLowerCase().replaceAll('_', ' ');
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+export default function RequestDetailsPage() {
+  const { id } = useParams();
+  const { state } = useLocation();
+  const { refreshSession } = useAuth();
+  const [view, setView] = useState({ kind: 'loading' });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setView({ kind: 'loading' });
+    api.get(`/api/requests/${encodeURIComponent(id)}`, { signal: controller.signal })
+      .then(({ data }) => setView({ kind: 'ready', request: data }))
+      .catch(async (error) => {
+        if (controller.signal.aborted) return;
+        if (error.response?.status === 401) await refreshSession();
+        else setView({ kind: 'error', message: errorMessage(error, 'Could not load this request.') });
+      });
+    return () => controller.abort();
+  }, [id, refreshSession]);
+
+  const request = view.request;
+  const summary = request?.summary;
+
+  return (
+    <section className="account-panel application-panel" aria-labelledby="request-details-heading">
+      <Link className="text-link directory-back" to="/requests">Back to my requests</Link>
+      <div className="request-heading">
+        <h1 id="request-details-heading">{summary?.requestNumber ?? 'Collection request'}</h1>
+        {summary && <StatusBadge status={summary.status} label={summary.status === 'PENDING' ? 'Pending' : undefined} />}
+      </div>
+      {view.kind === 'loading' && <p role="status">Loading the request.</p>}
+      {view.kind === 'error' && <p className="form-error" role="alert">{view.message}</p>}
+      {request && (
+        <>
+          {state?.submitted && summary.status === 'PENDING' && <p className="form-success" role="status">Collection request submitted.</p>}
+          <dl className="application-details">
+            <div><dt>Recycling center</dt><dd>{summary.centerName}</dd></div>
+            <div><dt>Method</dt><dd>{summary.collectionMethod === 'PICKUP' ? 'Pickup' : 'Drop-off'}</dd></div>
+            <div><dt>Preferred date</dt><dd><time dateTime={summary.preferredDate}>{summary.preferredDate}</time></dd></div>
+            {request.collectionAddress && <div><dt>Pickup address</dt><dd>{request.collectionAddress}</dd></div>}
+            {request.contactPhone && <div><dt>Contact phone</dt><dd>{request.contactPhone}</dd></div>}
+            {request.notes && <div><dt>Pickup instructions</dt><dd>{request.notes}</dd></div>}
+          </dl>
+          <h2>Devices</h2>
+          <ul className="request-list">
+            {request.devices.map((device) => (
+              <li key={device.deviceId}>
+                <strong>{device.name}</strong>
+                <p>{formatLabel(device.category)} · {formatLabel(device.condition)} · Quantity {device.requestedQuantity}</p>
+                {(device.brand || device.model) && <p>{[device.brand, device.model].filter(Boolean).join(' ')}</p>}
+                {device.estimatedWeightKg && <p>Estimated weight {device.estimatedWeightKg} kg</p>}
+                {device.description && <p>{device.description}</p>}
+                {device.safetyNotes && <p><strong>Safety notes</strong> {device.safetyNotes}</p>}
+              </li>
+            ))}
+          </ul>
+          <RequestTimeline events={request.activityHistory} />
+          <RequestActions key={summary.id} request={request} onUpdate={(updated) => setView({ kind: 'ready', request: updated })} />
+        </>
+      )}
+    </section>
+  );
+}

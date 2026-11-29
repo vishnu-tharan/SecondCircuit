@@ -335,6 +335,64 @@ button.primary-link {
   margin-bottom: 1rem;
 }
 
+.account-form[hidden] {
+  display: none;
+}
+
+.request-device {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.request-device button {
+  justify-self: start;
+}
+
+.request-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+
+.request-heading h1 {
+  margin: 0;
+}
+
+.request-list,
+.request-timeline {
+  display: grid;
+  gap: 0.7rem;
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+}
+
+.request-list li {
+  padding: 0.85rem;
+  border: 1px solid #d8e1d3;
+  border-radius: 0.65rem;
+}
+
+.request-list p,
+.request-timeline p {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.request-timeline li {
+  border-left: 0.2rem solid var(--sage);
+  padding: 0.25rem 0 0.25rem 0.85rem;
+}
+
+.request-cancel {
+  border-top: 1px solid #d8e1d3;
+  padding-top: 1rem;
+}
+
 .account-form textarea {
   resize: vertical;
 }
