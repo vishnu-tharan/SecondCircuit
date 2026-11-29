@@ -1,9 +1,11 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, startTransition, useContext, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api, { sendWithCsrf } from '../api.js';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [status, setStatus] = useState('loading');
 
@@ -46,8 +48,11 @@ export function AuthProvider({ children }) {
     } catch (error) {
       if (error.response?.status !== 401) throw error;
     }
-    setUser(null);
-    setStatus('ready');
+    startTransition(() => {
+      navigate('/', { replace: true });
+      setUser(null);
+      setStatus('ready');
+    });
   }
 
   async function updateProfile(profile) {

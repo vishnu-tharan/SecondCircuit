@@ -6,6 +6,8 @@ Phase 1 provides the homepage, the Spring Boot backend and a MongoDB readiness e
 
 Phase 2 adds public registration, session sign-in and sign-out, a dashboard for each role, and profile editing. Public registration creates a regular user account.
 
+Phase 3 adds a responsive homepage, device categories, an About page, and a public recycling guide with links to Sri Lanka’s Central Environmental Authority and battery safety guidance. The homepage photo is by [Fotografia Lui Vlad on Pexels](https://www.pexels.com/photo/smartphone-repair-tools-on-a-workbench-31862953/).
+
 ## Requirements
 
 - JDK 21. Set `JAVA_HOME` to the JDK 21 directory.
