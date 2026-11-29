@@ -8,6 +8,6 @@ const labels = {
   INACTIVE: 'Inactive',
 };
 
-export default function StatusBadge({ status }) {
-  return <span className="status-badge" data-status={status}>{labels[status] ?? status}</span>;
+export default function StatusBadge({ status, label }) {
+  return <span className="status-badge" data-status={status}>{label ?? labels[status] ?? status}</span>;
 }

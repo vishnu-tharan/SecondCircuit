@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -21,6 +22,14 @@ class SessionAccountFilter extends OncePerRequestFilter {
 
     private static final PathPatternRequestMatcher API = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
     private static final PathPatternRequestMatcher HEALTH = PathPatternRequestMatcher.withDefaults().matcher("/api/health");
+    private static final PathPatternRequestMatcher CATEGORIES =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/categories");
+    private static final PathPatternRequestMatcher DIRECTORY =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/centers");
+    private static final PathPatternRequestMatcher CENTER_DETAILS =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/centers/{id}");
+    private static final PathPatternRequestMatcher OWN_CENTER =
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/centers/my-center");
     private final UserService users;
 
     SessionAccountFilter(UserService users) {
@@ -29,7 +38,8 @@ class SessionAccountFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !API.matches(request) || HEALTH.matches(request);
+        return !API.matches(request) || HEALTH.matches(request) || CATEGORIES.matches(request) || DIRECTORY.matches(request)
+                || (CENTER_DETAILS.matches(request) && !OWN_CENTER.matches(request));
     }
 
     @Override

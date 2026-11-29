@@ -13,6 +13,8 @@ public class RecyclingCenter {
 
     public enum Service { REPAIR, REUSE, RECYCLING, TRANSFER_FOR_TREATMENT }
 
+    public enum CollectionMethod { PICKUP, DROP_OFF }
+
     @Id
     private String id;
     private String ownerId;

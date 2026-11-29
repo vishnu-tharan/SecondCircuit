@@ -2,22 +2,30 @@ package com.secondcircuit.service;
 
 import com.secondcircuit.dto.CenterDtos;
 import com.secondcircuit.model.RecyclingCenter;
+import com.secondcircuit.model.RecyclingCenter.CollectionMethod;
 import com.secondcircuit.model.RecyclingCenter.VerificationStatus;
 import com.secondcircuit.model.User;
 import com.secondcircuit.repository.RecyclingCenterRepository;
+import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 @Service
 public class CenterService {
 
+    private static final int DIRECTORY_PAGE_SIZE = 12;
     private final RecyclingCenterRepository centers;
     private final MongoTemplate mongo;
     private final UserService users;
@@ -43,6 +51,47 @@ public class CenterService {
             return CenterDtos.ApplicationStatus.from(centers.insert(application));
         } catch (DuplicateKeyException exception) {
             throw new ApiException(HttpStatus.CONFLICT, "You already have a recycling center application.");
+        }
+    }
+
+    public CenterDtos.DirectoryPage listPublicCenters(CenterDtos.DirectoryFilters filters) {
+        Query query = publicCenters();
+        addTextFilter(query, "name", filters.search());
+        addTextFilter(query, "district", filters.district());
+        addTextFilter(query, "town", filters.town());
+        if (filters.category() != null) {
+            query.addCriteria(Criteria.where("acceptedCategories").is(filters.category()));
+        }
+        if (filters.method() != null) {
+            String field = filters.method() == CollectionMethod.PICKUP ? "pickupAvailable" : "dropOffAvailable";
+            query.addCriteria(Criteria.where(field).is(true));
+        }
+
+        int pageNumber = filters.page() == null ? 0 : filters.page();
+        Pageable page = PageRequest.of(pageNumber, DIRECTORY_PAGE_SIZE, Sort.by("name", "id"));
+        long total = mongo.count(query, RecyclingCenter.class);
+        List<CenterDtos.PublicCenter> items = page.getOffset() >= total ? List.of()
+                : mongo.find(query.with(page), RecyclingCenter.class).stream().map(CenterDtos.PublicCenter::from).toList();
+        return new CenterDtos.DirectoryPage(items, pageNumber, new PageImpl<>(items, page, total).getTotalPages());
+    }
+
+    public CenterDtos.PublicCenter publicCenter(String id) {
+        Query query = publicCenters().addCriteria(Criteria.where("id").is(id));
+        RecyclingCenter center = mongo.findOne(query, RecyclingCenter.class);
+        if (center == null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "This recycling center is unavailable in the public directory.");
+        }
+        return CenterDtos.PublicCenter.from(center);
+    }
+
+    private static Query publicCenters() {
+        return Query.query(Criteria.where("verificationStatus").is(VerificationStatus.APPROVED).and("active").is(true));
+    }
+
+    private static void addTextFilter(Query query, String field, String text) {
+        if (text != null && !text.isBlank()) {
+            Pattern match = Pattern.compile(Pattern.quote(text.strip()), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            query.addCriteria(Criteria.where(field).regex(match));
         }
     }
 

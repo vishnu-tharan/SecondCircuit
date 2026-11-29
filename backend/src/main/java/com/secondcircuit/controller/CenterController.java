@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,8 +29,18 @@ public class CenterController {
     @GetMapping("/api/categories")
     public List<CenterDtos.CategoryOption> categories() {
         return Arrays.stream(DeviceCategory.values())
-                .map(category -> new CenterDtos.CategoryOption(category, category.getLabel()))
+                .map(CenterDtos.CategoryOption::from)
                 .toList();
+    }
+
+    @GetMapping("/api/centers")
+    public CenterDtos.DirectoryPage directory(@Valid @ModelAttribute CenterDtos.DirectoryFilters filters) {
+        return centers.listPublicCenters(filters);
+    }
+
+    @GetMapping("/api/centers/{id}")
+    public CenterDtos.PublicCenter details(@PathVariable String id) {
+        return centers.publicCenter(id);
     }
 
     @PostMapping("/api/centers/apply")

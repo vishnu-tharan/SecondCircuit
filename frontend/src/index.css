@@ -31,6 +31,7 @@ a {
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
   outline: 3px solid var(--sage);
   outline-offset: 4px;
@@ -242,6 +243,7 @@ button.primary-link {
 }
 
 .account-form input,
+.account-form select,
 .account-form textarea {
   min-width: 0;
   width: 100%;
@@ -251,6 +253,86 @@ button.primary-link {
   color: inherit;
   font: inherit;
   font-weight: 400;
+}
+
+.directory-page {
+  padding-block: clamp(1.5rem, 5vw, 3.5rem);
+}
+
+.directory-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  border: 1px solid #d8e1d3;
+  border-radius: 0.75rem;
+  background: #ffffff;
+}
+
+.directory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+}
+
+.directory-pages {
+  margin-top: 1.25rem;
+}
+
+.center-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+
+.center-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1.25rem;
+  border: 1px solid #d8e1d3;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.center-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.55rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.center-card h2,
+.center-card p {
+  margin: 0;
+}
+
+.center-card h2 {
+  color: var(--forest);
+  font-size: 1.3rem;
+}
+
+.center-location {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.center-location svg {
+  flex: none;
+  color: var(--forest);
+}
+
+.center-card .text-link {
+  align-self: start;
+  margin-top: auto;
+}
+
+.directory-back {
+  margin-bottom: 1rem;
 }
 
 .account-form textarea {

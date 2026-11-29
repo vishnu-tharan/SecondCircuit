@@ -29,6 +29,7 @@ export default function Navbar() {
           SecondCircuit
         </Link>
         <nav className="site-nav" aria-label="Main navigation">
+          <NavLink to="/centers">Recycling centers</NavLink>
           <NavLink to="/about">About</NavLink>
           <NavLink to="/recycling-guide">Recycling guide</NavLink>
           {user ? (

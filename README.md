@@ -12,6 +12,8 @@ Phase 4 lets a regular user submit one recycling center application and track it
 
 Phase 5 adds **Recycling centers** and **Users** to the administrator dashboard. Administrators can approve, reject, or suspend a center, search accounts by name or email, and change account activation. Rejection requires a reason that the applicant can see. An administrator keeps their own account active to preserve access.
 
+Phase 6 adds the public **Recycling centers** directory at `/centers`. Visitors can search by center name, district, town, device category, and collection method. An active, approved center has a details page with its address, public contact details, opening hours, and services. Directory approval reflects SecondCircuit’s review.
+
 ## Requirements
 
 - JDK 21. Set `JAVA_HOME` to the JDK 21 directory.

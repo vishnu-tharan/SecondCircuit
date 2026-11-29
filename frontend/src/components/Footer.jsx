@@ -46,6 +46,7 @@ export default function Footer() {
           )}
         </div>
         <nav aria-label="Footer navigation">
+          <Link to="/centers">Recycling centers</Link>
           <Link to="/about">About</Link>
           <Link to="/recycling-guide">Recycling guide</Link>
         </nav>

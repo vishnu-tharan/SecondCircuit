@@ -32,8 +32,8 @@ export default function HomePage() {
           <h1 id="home-heading">Old devices.<br /><span>New possibilities.</span></h1>
           <p>Give your unused electronics a second life through responsible collection, repair, reuse and recycling.</p>
           <div className="hero-actions">
-            <Link className="primary-link" to="/recycling-guide">
-              Read the recycling guide <ArrowRight size={18} aria-hidden="true" />
+            <Link className="primary-link" to="/centers">
+              Find a recycling center <ArrowRight size={18} aria-hidden="true" />
             </Link>
             <a className="text-link" href="#how-it-works">
               See how it works <ArrowDown size={16} aria-hidden="true" />

@@ -8,8 +8,10 @@ import com.secondcircuit.model.User;
 import com.secondcircuit.repository.RecyclingCenterRepository;
 import com.secondcircuit.service.CenterService;
 import com.secondcircuit.service.UserService;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -19,6 +21,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexOperations;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -27,8 +30,10 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -73,6 +78,64 @@ class CenterServiceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(10))
                 .andExpect(jsonPath("$[0].value").value("MOBILE_PHONES"));
+    }
+
+    @Test
+    void publicDirectoryCombinesFiltersAndReturnsOnlyPublicFields() throws Exception {
+        RecyclingCenter center = approvedCenter();
+        when(mongo.count(any(Query.class), eq(RecyclingCenter.class))).thenReturn(1L);
+        when(mongo.find(any(Query.class), eq(RecyclingCenter.class))).thenReturn(List.of(center));
+
+        mvc.perform(get("/api/centers").param("search", "Green.*").param("district", "vavuniya")
+                .param("town", "Vavuniya").param("category", "MOBILE_PHONES").param("method", "DROP_OFF"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.items[0].acceptedCategories[0].label").value("Mobile phones"))
+                .andExpect(jsonPath("$.items[0].verificationStatus").value("APPROVED"))
+                .andExpect(jsonPath("$.items[0].registrationReference").doesNotExist())
+                .andExpect(jsonPath("$.items[0].verifiedBy").doesNotExist())
+                .andExpect(jsonPath("$.items[0].ownerId").doesNotExist());
+
+        var filters = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).find(filters.capture(), eq(RecyclingCenter.class));
+        var criteria = filters.getValue().getQueryObject();
+        assertThat(criteria).containsEntry("verificationStatus", RecyclingCenter.VerificationStatus.APPROVED)
+                .containsEntry("active", true).containsEntry("acceptedCategories", DeviceCategory.MOBILE_PHONES)
+                .containsEntry("dropOffAvailable", true).containsKeys("district", "town");
+        assertThat(((Pattern) criteria.get("name")).pattern()).isEqualTo(Pattern.quote("Green.*"));
+    }
+
+    @Test
+    void publicDetailsRequireAnActiveApprovedCenterAndKeepReviewNotesPrivate() throws Exception {
+        when(mongo.findOne(any(Query.class), eq(RecyclingCenter.class))).thenReturn(approvedCenter(), null);
+
+        mvc.perform(get("/api/centers/approved-center"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.phone").value("024 123 4567"))
+                .andExpect(jsonPath("$.verificationNotes").doesNotExist());
+        mvc.perform(get("/api/centers/suspended-center")).andExpect(status().isNotFound());
+
+        var queries = ArgumentCaptor.forClass(Query.class);
+        verify(mongo, times(2)).findOne(queries.capture(), eq(RecyclingCenter.class));
+        assertThat(queries.getAllValues()).allSatisfy(query -> assertThat(query.getQueryObject())
+                .containsEntry("verificationStatus", RecyclingCenter.VerificationStatus.APPROVED)
+                .containsEntry("active", true).containsKey("id"));
+    }
+
+    @Test
+    void directoryRejectsUnsupportedFiltersAndNegativePageNumbers() throws Exception {
+        mvc.perform(get("/api/centers").param("category", "UNKNOWN")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/centers").param("method", "OTHER")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/centers").param("page", "-1")).andExpect(status().isBadRequest());
+        verify(mongo, never()).find(any(Query.class), eq(RecyclingCenter.class));
+    }
+
+    @Test
+    void directoryReturnsAnEmptyPageBeyondTheResults() throws Exception {
+        when(mongo.count(any(Query.class), eq(RecyclingCenter.class))).thenReturn(1L);
+        mvc.perform(get("/api/centers").param("page", "2147483647"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.totalPages").value(1));
+        verify(mongo, never()).find(any(Query.class), eq(RecyclingCenter.class));
     }
 
     @Test
@@ -168,6 +231,16 @@ class CenterServiceTest {
 
     private MockHttpServletRequestBuilder application(String body) {
         return post("/api/centers/apply").contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static RecyclingCenter approvedCenter() {
+        var center = new RecyclingCenter(OWNER, "Vavuniya Green Technology Center", "Tharan",
+                "center@example.com", "024 123 4567", "Vavuniya", "Vavuniya", "Station Road", "Weekdays",
+                "Collects used electronics.", Set.of(DeviceCategory.MOBILE_PHONES), Set.of(RecyclingCenter.Service.RECYCLING),
+                false, true, "Private reference");
+        center.recordDecision(RecyclingCenter.VerificationStatus.APPROVED, "reviewer-id", "Private note");
+        center.activate();
+        return center;
     }
 
     private RequestPostProcessor account(String id, User.Role role) {

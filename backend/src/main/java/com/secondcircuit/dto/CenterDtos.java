@@ -2,15 +2,18 @@ package com.secondcircuit.dto;
 
 import com.secondcircuit.model.DeviceCategory;
 import com.secondcircuit.model.RecyclingCenter;
+import com.secondcircuit.model.RecyclingCenter.CollectionMethod;
 import com.secondcircuit.model.RecyclingCenter.Service;
 import com.secondcircuit.model.RecyclingCenter.VerificationStatus;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 public final class CenterDtos {
@@ -54,6 +57,30 @@ public final class CenterDtos {
     }
 
     public record CategoryOption(DeviceCategory value, String label) {
+        public static CategoryOption from(DeviceCategory category) {
+            return new CategoryOption(category, category.getLabel());
+        }
+    }
+
+    public record DirectoryFilters(@Size(max = 120) String search, @Size(max = 80) String district,
+            @Size(max = 100) String town, DeviceCategory category, CollectionMethod method, @Min(0) Integer page) {
+    }
+
+    public record DirectoryPage(List<PublicCenter> items, int page, int totalPages) {
+    }
+
+    public record PublicCenter(String id, String name, String district, String town, String address,
+            String email, String phone, String openingHours, String description,
+            List<CategoryOption> acceptedCategories, List<Service> services,
+            boolean pickupAvailable, boolean dropOffAvailable, VerificationStatus verificationStatus) {
+
+        public static PublicCenter from(RecyclingCenter center) {
+            return new PublicCenter(center.getId(), center.getName(), center.getDistrict(), center.getTown(),
+                    center.getAddress(), center.getEmail(), center.getPhone(), center.getOpeningHours(), center.getDescription(),
+                    center.getAcceptedCategories().stream().sorted().map(CategoryOption::from).toList(),
+                    center.getServices().stream().sorted().toList(), center.isPickupAvailable(), center.isDropOffAvailable(),
+                    center.getVerificationStatus());
+        }
     }
 
     public record ContactUpdate(

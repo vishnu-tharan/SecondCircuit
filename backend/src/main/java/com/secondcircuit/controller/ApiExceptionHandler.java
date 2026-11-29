@@ -36,7 +36,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler(DataAccessException.class)
     ResponseEntity<Map<String, String>> handleDatabaseError() {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(Map.of("message", "Account information is temporarily unavailable."));
+                .body(Map.of("message", "Data is temporarily unavailable. Try again later."));
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)

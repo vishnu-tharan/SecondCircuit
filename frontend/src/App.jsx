@@ -8,7 +8,9 @@ import AboutPage from './pages/AboutPage.jsx';
 import AdminCentersPage from './pages/AdminCentersPage.jsx';
 import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import CenterApplicationPage from './pages/CenterApplicationPage.jsx';
+import CenterDetailsPage from './pages/CenterDetailsPage.jsx';
 import CenterProfilePage from './pages/CenterProfilePage.jsx';
+import CentersPage from './pages/CentersPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
@@ -26,6 +28,8 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/recycling-guide" element={<RecyclingGuidePage />} />
+          <Route path="/centers" element={<CentersPage />} />
+          <Route path="/centers/:id" element={<CenterDetailsPage />} />
           <Route path="/sign-in" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route element={<ProtectedRoute />}>
