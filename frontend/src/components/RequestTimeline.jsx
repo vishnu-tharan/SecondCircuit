@@ -9,12 +9,20 @@ const actions = {
   ACCEPTED: 'Request accepted',
   REJECTED: 'Request rejected',
   SCHEDULED: 'Collection scheduled',
+  RECEIVED: 'Devices received',
+  PROCESSING_STARTED: 'Processing started',
+  OUTCOMES_RECORDED: 'Processing outcomes recorded',
+  COMPLETED: 'Request completed',
   CANCELLED: 'Request cancelled',
 };
 
-export function todayInSriLanka() {
-  const parts = dayFormat.formatToParts(new Date());
+export function dayInSriLanka(date = new Date()) {
+  const parts = dayFormat.formatToParts(date);
   return ['year', 'month', 'day'].map((part) => parts.find((item) => item.type === part).value).join('-');
+}
+
+export function formatRequestTimestamp(timestamp) {
+  return timestampFormat.format(new Date(timestamp));
 }
 
 export default function RequestTimeline({ events }) {
@@ -25,7 +33,7 @@ export default function RequestTimeline({ events }) {
         {events.map((event, index) => (
           <li key={`${event.timestamp}-${index}`}>
             <strong>{actions[event.action] ?? event.action}</strong>
-            <p><time dateTime={event.timestamp}>{timestampFormat.format(new Date(event.timestamp))}</time> · {event.performedByName}</p>
+            <p><time dateTime={event.timestamp}>{formatRequestTimestamp(event.timestamp)}</time> · {event.performedByName}</p>
             {event.notes && <p>{event.notes}</p>}
           </li>
         ))}

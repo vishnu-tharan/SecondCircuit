@@ -18,6 +18,8 @@ Phase 7 lets users choose an approved center and request pickup or drop-off for 
 
 Phase 8 adds **Center requests** for recycling center staff. Open an incoming request to accept it or reject it with a reason. Once accepted, confirm a pickup or drop-off date and add any center instructions. Users can see the confirmed date and instructions under **My requests**. Staff can cancel a scheduled handover after coordinating with the user and recording a reason. A suspended center can resolve pending or scheduled requests through rejection or coordinated cancellation.
 
+Phase 9 adds receipt and processing to **Center requests**. Record each device's actual quantity and measured weight at handover, and explain any quantity difference. Start processing to save one or more outcomes for each received device entry. The total outcome quantity must cover every received item before completion, and the total outcome weight for each entry must stay within its measured weight. Completed records remain available to the requester and assigned center staff.
+
 API clients include a UUID in the `Idempotency-Key` header on `POST /api/requests`. Reuse that key when retrying the same submission. Use a new key for a different request.
 
 To include the MongoDB workflow test, set `MONGODB_TEST_URI` to a separate test database named `secondcircuit_test` before running Maven tests. The test uses and removes its own fixtures.

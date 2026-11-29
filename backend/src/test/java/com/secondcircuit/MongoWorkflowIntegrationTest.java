@@ -58,7 +58,7 @@ class MongoWorkflowIntegrationTest {
     private UserRepository userRepository;
 
     @Test
-    void concurrentRetriesCreateOneRequestAndStaffSchedulePersistsWithActivity() throws Exception {
+    void concurrentRetriesCreateOneRequestAndCompletionPersistsWithActivity() throws Exception {
         UUID submissionKey = UUID.randomUUID();
         var user = users.register(new UserDtos.Registration("Tharan", "tharan+" + submissionKey + "@example.com",
                 "077 123 4567", "Vavuniya", "Vavuniya", "MongoTestPassword21", "MongoTestPassword21"));
@@ -101,12 +101,26 @@ class MongoWorkflowIntegrationTest {
             stale.cancel(user.id(), user.name(), "Stale edit");
             assertThatThrownBy(() -> requests.save(stale)).isInstanceOf(OptimisticLockingFailureException.class);
 
-            service.cancel(operator.id(), id, new RequestDtos.Cancellation("Agreed with the user"), true);
+            String deviceId = scheduled.devices().getFirst().deviceId();
+            service.receive(operator.id(), id, new RequestDtos.Receipt(List.of(
+                    new RequestDtos.ReceivedDevice(deviceId, 1, new BigDecimal("2.05"), null))));
+            var processing = service.startProcessing(operator.id(), id);
+            var actualDate = LocalDate.now(ZoneId.of("Asia/Colombo"));
+            service.saveOutcomes(operator.id(), id, new RequestDtos.OutcomesUpdate(processing.version(), List.of(
+                    new RequestDtos.DeviceOutcomes(deviceId, List.of(new RequestDtos.OutcomeInput(
+                            CollectionRequest.OutcomeType.RECYCLED, 1, new BigDecimal("2.05"), null, actualDate))))));
+            service.complete(operator.id(), id);
             var latest = service.details(user.id(), id, false);
-            assertThat(latest.summary().status()).isEqualTo(CollectionRequest.Status.CANCELLED);
+            assertThat(latest.summary().status()).isEqualTo(CollectionRequest.Status.COMPLETED);
+            assertThat(latest.completedAt()).isNotNull();
+            assertThat(latest.devices().getFirst().measuredWeightKg()).isEqualByComparingTo("2.05");
+            assertThat(latest.devices().getFirst().processingOutcomes().getFirst().outcomeType())
+                    .isEqualTo(CollectionRequest.OutcomeType.RECYCLED);
             assertThat(latest.activityHistory()).extracting(CollectionRequest.Activity::action)
                     .containsExactly(CollectionRequest.Action.SUBMITTED, CollectionRequest.Action.ACCEPTED,
-                            CollectionRequest.Action.SCHEDULED, CollectionRequest.Action.CANCELLED);
+                            CollectionRequest.Action.SCHEDULED, CollectionRequest.Action.RECEIVED,
+                            CollectionRequest.Action.PROCESSING_STARTED, CollectionRequest.Action.OUTCOMES_RECORDED,
+                            CollectionRequest.Action.COMPLETED);
         } finally {
             requests.findByUserIdAndSubmissionKey(user.id(), submissionKey.toString())
                     .ifPresent(request -> requests.deleteById(request.getId()));

@@ -56,6 +56,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -68,6 +69,10 @@ class CollectionRequestServiceTest {
     private static final String ID = "request-1";
     private static final String KEY = "32510a02-ec53-4d0f-b723-755be197e650";
     private static final LocalDate TOMORROW = LocalDate.now(ZoneId.of("Asia/Colombo")).plusDays(1);
+    private static final String RECEIPT = """
+            {"devices":[{"deviceId":"laptop-1","quantity":3,"weightKg":5.125,"discrepancyNotes":"Only three laptops delivered"},
+                        {"deviceId":"phone-1","quantity":1,"weightKg":0.4}]}
+            """;
     private static final String PICKUP = """
             {"centerId":"center-1","collectionMethod":"PICKUP","preferredDate":"%s",
              "collectionAddress":"Station Road, Vavuniya","contactPhone":"077 123 4567","notes":"Call on arrival",
@@ -223,13 +228,7 @@ class CollectionRequestServiceTest {
 
     @Test
     void mapsEmbeddedDevicesAndHistoryWithDecimalWeight() throws Exception {
-        var context = new MongoMappingContext();
-        var conversions = MongoCustomConversions.create(configuration -> { });
-        context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
-        context.afterPropertiesSet();
-        var converter = new MappingMongoConverter(NoOpDbRefResolver.INSTANCE, context);
-        converter.setCustomConversions(conversions);
-        converter.afterPropertiesSet();
+        var converter = mongoConverter();
         var device = new CollectionRequest.Device("laptop-1", "Dell Latitude", DeviceCategory.LAPTOPS_AND_TABLETS,
                 "Dell", null, CollectionRequest.Condition.WORKING, 1, new BigDecimal("2.125"), null, null);
         var request = new CollectionRequest("SC-2026-123456", OWNER, "Vishnu", approvedCenter(true, true), KEY,
@@ -242,6 +241,7 @@ class CollectionRequestServiceTest {
         converter.write(request, stored);
         assertThat(stored.getList("devices", Document.class).getFirst().get("estimatedWeightKg"))
                 .isEqualTo(new Decimal128(new BigDecimal("2.125")));
+        stored.getList("devices", Document.class).getFirst().remove("processingOutcomes");
         var restored = converter.read(CollectionRequest.class, stored);
         assertThat(restored.getPreferredDate()).isEqualTo(TOMORROW.toString());
         assertThat(restored.getScheduledDate()).isEqualTo(TOMORROW.toString());
@@ -367,6 +367,172 @@ class CollectionRequestServiceTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This record changed. Refresh and try again."));
         verify(requests).save(request);
+    }
+
+    @Test
+    void recordsActualReceiptBeforeStaffCanStartProcessing() throws Exception {
+        var request = scheduledDevices();
+        assign(request, approvedCenter(true, true));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+
+        mvc.perform(action("processing").with(staff).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(action("receive").with(account(OWNER)).with(csrf()).content(RECEIPT)).andExpect(status().isForbidden());
+        mvc.perform(action("receive").with(staff).with(csrf()).content(RECEIPT))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary.status").value("RECEIVED"))
+                .andExpect(jsonPath("$.devices[0].requestedQuantity").value(4))
+                .andExpect(jsonPath("$.devices[0].receivedQuantity").value(3))
+                .andExpect(jsonPath("$.devices[0].estimatedWeightKg").value(6))
+                .andExpect(jsonPath("$.devices[0].measuredWeightKg").value(5.125))
+                .andExpect(jsonPath("$.devices[0].discrepancyNotes").value("Only three laptops delivered"))
+                .andExpect(jsonPath("$.receivedAt").isString())
+                .andExpect(jsonPath("$.staffActions[0]").value("START_PROCESSING"));
+        mvc.perform(action("processing").with(staff).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.staffActions[0]").value("RECORD_OUTCOMES"));
+        verify(requests, times(2)).save(request);
+    }
+
+    @Test
+    void rejectsInvalidReceiptAndRequiresDiscrepancyNotes() throws Exception {
+        var request = scheduledDevices();
+        assign(request, approvedCenter(true, true));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+
+        mvc.perform(action("receive").with(staff).with(csrf()).content(RECEIPT.replace("5.125", "-5.125")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(action("receive").with(staff).with(csrf()).content(RECEIPT.replace("Only three laptops delivered", " ")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(action("receive").with(staff).with(csrf()).content(RECEIPT.replace("phone-1", "laptop-1")))
+                .andExpect(status().isBadRequest());
+        String zeroWithWeight = RECEIPT.replace("\"quantity\":1,\"weightKg\":0.4",
+                "\"quantity\":0,\"weightKg\":0.4,\"discrepancyNotes\":\"Not delivered\"");
+        mvc.perform(action("receive").with(staff).with(csrf()).content(zeroWithWeight))
+                .andExpect(status().isBadRequest());
+        verify(requests, never()).save(any(CollectionRequest.class));
+    }
+
+    @Test
+    void rejectsOutcomeTotalsAboveReceiptAndDatesOutsideTheProcessingPeriod() throws Exception {
+        var request = processingDevices();
+        assign(request, approvedCenter(true, true));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+        LocalDate today = TOMORROW.minusDays(1);
+
+        mvc.perform(outcomes(outcomeBody(0, outcome("REUSED", 4, "1", today), "")).with(staff).with(csrf()))
+                .andExpect(status().isBadRequest());
+        String excessiveWeight = outcome("REUSED", 1, "3", today) + "," + outcome("RECYCLED", 1, "3", today);
+        mvc.perform(outcomes(outcomeBody(0, excessiveWeight, "")).with(staff).with(csrf())).andExpect(status().isBadRequest());
+        mvc.perform(outcomes(outcomeBody(0, outcome("REUSED", 1, "1", TOMORROW), "")).with(staff).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(outcomes(outcomeBody(0, outcome("REUSED", 1, "1", today.minusDays(1)), "")).with(staff).with(csrf()))
+                .andExpect(status().isBadRequest());
+        mvc.perform(outcomes(outcomeBody(0, "", "")).with(account(OWNER)).with(csrf())).andExpect(status().isForbidden());
+        verify(requests, never()).save(any(CollectionRequest.class));
+    }
+
+    @Test
+    void allowsPartialOutcomesButRejectsIncompleteCompletionAndStaleEdits() throws Exception {
+        var request = processingDevices();
+        ReflectionTestUtils.setField(request, "version", 2L);
+        assign(request, approvedCenter(true, true));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+        String reused = outcome("REUSED", 1, "1.5", TOMORROW.minusDays(1));
+
+        mvc.perform(outcomes(outcomeBody(1, reused, "")).with(staff).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(outcomes(outcomeBody(2, reused, "")).with(staff).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.staffActions.length()").value(1));
+        mvc.perform(action("complete").with(staff).with(csrf())).andExpect(status().isConflict());
+        verify(requests).save(request);
+    }
+
+    @Test
+    void savesSplitOutcomesOnceAndKeepsCompletedRecordsReadOnly() throws Exception {
+        var request = processingDevices();
+        assign(request, approvedCenter(true, true));
+        when(requests.findByIdAndUserId(ID, OWNER)).thenReturn(Optional.of(request));
+        var staff = account(OPERATOR, User.Role.CENTER_STAFF);
+        LocalDate today = TOMORROW.minusDays(1);
+        String laptops = String.join(",", outcome("REUSED", 1, "2", today), outcome("REPAIRED", 1, "1.5", today),
+                outcome("RECYCLED", 1, "1.6", today));
+        String body = outcomeBody(0, laptops, outcome("TRANSFERRED_FOR_TREATMENT", 1, "0.4", today));
+
+        mvc.perform(outcomes(body).with(staff).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.devices[0].processingOutcomes.length()").value(3))
+                .andExpect(jsonPath("$.devices[1].processingOutcomes[0].outcomeType").value("TRANSFERRED_FOR_TREATMENT"))
+                .andExpect(jsonPath("$.staffActions[1]").value("COMPLETE"));
+        mvc.perform(outcomes(body).with(staff).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.activityHistory.length()").value(6));
+        mvc.perform(action("complete").with(staff).with(csrf())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.completedAt").isString()).andExpect(jsonPath("$.staffActions").isEmpty());
+        mvc.perform(get("/api/requests/" + ID).with(account(OWNER))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.devices[0].processingOutcomes[2].outcomeType").value("RECYCLED"))
+                .andExpect(jsonPath("$.activityHistory[6].action").value("COMPLETED"));
+        mvc.perform(action("complete").with(staff).with(csrf())).andExpect(status().isConflict());
+        mvc.perform(outcomes(body).with(staff).with(csrf())).andExpect(status().isConflict());
+        verify(requests, times(2)).save(request);
+
+        var converter = mongoConverter();
+        var stored = new Document();
+        converter.write(request, stored);
+        var device = stored.getList("devices", Document.class).getFirst();
+        assertThat(device.get("measuredWeightKg")).isEqualTo(new Decimal128(new BigDecimal("5.125")));
+        assertThat(device.getList("processingOutcomes", Document.class).getLast().get("weightKg"))
+                .isEqualTo(new Decimal128(new BigDecimal("1.6")));
+        var restored = converter.read(CollectionRequest.class, stored);
+        assertThat(restored.allReceivedDevicesHaveOutcomes()).isTrue();
+        assertThat(restored.getCompletedAt()).isNotNull();
+    }
+
+    private MockHttpServletRequestBuilder outcomes(String body) {
+        return put("/api/requests/" + ID + "/outcomes").contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static String outcomeBody(long version, String laptopOutcomes, String phoneOutcomes) {
+        return """
+                {"version":%d,"devices":[{"deviceId":"laptop-1","outcomes":[%s]},
+                                          {"deviceId":"phone-1","outcomes":[%s]}]}
+                """.formatted(version, laptopOutcomes, phoneOutcomes);
+    }
+
+    private static String outcome(String type, int quantity, String weight, LocalDate date) {
+        return """
+                {"outcomeType":"%s","quantity":%d,"weightKg":%s,"processedAt":"%s"}
+                """.formatted(type, quantity, weight, date);
+    }
+
+    private static CollectionRequest scheduledDevices() {
+        var laptop = new CollectionRequest.Device("laptop-1", "Dell Latitude", DeviceCategory.LAPTOPS_AND_TABLETS,
+                "Dell", null, CollectionRequest.Condition.WORKING, 4, new BigDecimal("6"), null, null);
+        var phone = new CollectionRequest.Device("phone-1", "Old phone", DeviceCategory.MOBILE_PHONES,
+                null, null, CollectionRequest.Condition.NOT_WORKING, 1, null, null, null);
+        var request = new CollectionRequest("SC-2026-123456", OWNER, "Vishnu", approvedCenter(true, true), KEY,
+                "fingerprint", List.of(laptop, phone), RecyclingCenter.CollectionMethod.DROP_OFF, null, null, TOMORROW.toString(), null);
+        ReflectionTestUtils.setField(request, "id", ID);
+        ReflectionTestUtils.setField(request, "version", 0L);
+        request.accept(OPERATOR, "Tharan");
+        request.schedule(OPERATOR, "Tharan", TOMORROW.toString(), null);
+        return request;
+    }
+
+    private static CollectionRequest processingDevices() {
+        var request = scheduledDevices();
+        var devices = request.getDevices();
+        request.receive(List.of(devices.getFirst().withReceipt(3, new BigDecimal("5.125"), "Only three delivered"),
+                devices.getLast().withReceipt(1, new BigDecimal("0.4"), null)), OPERATOR, "Tharan");
+        request.startProcessing(OPERATOR, "Tharan");
+        return request;
+    }
+
+    private static MappingMongoConverter mongoConverter() throws Exception {
+        var context = new MongoMappingContext();
+        var conversions = MongoCustomConversions.create(configuration -> { });
+        context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
+        context.afterPropertiesSet();
+        var converter = new MappingMongoConverter(NoOpDbRefResolver.INSTANCE, context);
+        converter.setCustomConversions(conversions);
+        converter.afterPropertiesSet();
+        return converter;
     }
 
     private MockHttpServletRequestBuilder submit(String body) {

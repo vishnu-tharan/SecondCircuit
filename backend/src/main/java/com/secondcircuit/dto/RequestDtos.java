@@ -2,6 +2,7 @@ package com.secondcircuit.dto;
 
 import com.secondcircuit.model.CollectionRequest;
 import com.secondcircuit.model.CollectionRequest.Condition;
+import com.secondcircuit.model.CollectionRequest.OutcomeType;
 import com.secondcircuit.model.CollectionRequest.Status;
 import com.secondcircuit.model.DeviceCategory;
 import com.secondcircuit.model.RecyclingCenter.CollectionMethod;
@@ -15,6 +16,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -24,7 +26,7 @@ import java.util.UUID;
 
 public final class RequestDtos {
 
-    public enum StaffAction { ACCEPT, REJECT, SCHEDULE, CANCEL }
+    public enum StaffAction { ACCEPT, REJECT, SCHEDULE, CANCEL, RECEIVE, START_PROCESSING, RECORD_OUTCOMES, COMPLETE }
 
     private RequestDtos() {
     }
@@ -41,7 +43,7 @@ public final class RequestDtos {
             model = clean(model);
             description = clean(description);
             safetyNotes = clean(safetyNotes);
-            if (estimatedWeightKg != null) estimatedWeightKg = estimatedWeightKg.stripTrailingZeros();
+            estimatedWeightKg = normalizeWeight(estimatedWeightKg);
         }
 
         public CollectionRequest.Device toDevice() {
@@ -83,6 +85,40 @@ public final class RequestDtos {
         }
     }
 
+    public record Receipt(@NotEmpty @Size(max = 20) List<@NotNull @Valid ReceivedDevice> devices) {
+    }
+
+    public record ReceivedDevice(@NotBlank @Size(max = 64) String deviceId,
+            @NotNull @Min(0) @Max(1000) Integer quantity,
+            @NotNull @DecimalMin("0") @DecimalMax("99999.999") @Digits(integer = 5, fraction = 3) BigDecimal weightKg,
+            @Size(max = 500) String discrepancyNotes) {
+        public ReceivedDevice {
+            weightKg = normalizeWeight(weightKg);
+            discrepancyNotes = clean(discrepancyNotes);
+        }
+    }
+
+    public record OutcomesUpdate(@NotNull @PositiveOrZero Long version,
+            @NotEmpty @Size(max = 20) List<@NotNull @Valid DeviceOutcomes> devices) {
+    }
+
+    public record DeviceOutcomes(@NotBlank @Size(max = 64) String deviceId,
+            @NotNull @Size(max = 20) List<@NotNull @Valid OutcomeInput> outcomes) {
+    }
+
+    public record OutcomeInput(@NotNull OutcomeType outcomeType, @NotNull @Min(1) @Max(1000) Integer quantity,
+            @NotNull @DecimalMin("0") @DecimalMax("99999.999") @Digits(integer = 5, fraction = 3) BigDecimal weightKg,
+            @Size(max = 500) String notes, @NotNull LocalDate processedAt) {
+        public OutcomeInput {
+            weightKg = normalizeWeight(weightKg);
+            notes = clean(notes);
+        }
+
+        public CollectionRequest.ProcessingOutcome toOutcome() {
+            return new CollectionRequest.ProcessingOutcome(outcomeType, quantity, weightKg, notes, processedAt.toString());
+        }
+    }
+
     public record Summary(String id, String requestNumber, String centerName, CollectionMethod collectionMethod,
             String preferredDate, String scheduledDate, Status status, Instant createdAt) {
         public static Summary from(CollectionRequest request) {
@@ -94,7 +130,8 @@ public final class RequestDtos {
     public record Details(Summary summary, String centerId, List<CollectionRequest.Device> devices,
             String collectionAddress, String contactPhone, String notes, String collectionInstructions,
             String rejectionReason, String cancellationReason, List<CollectionRequest.Activity> activityHistory,
-            boolean canCancel, boolean assignedToCenter, List<StaffAction> staffActions, String centerPhone) {
+            boolean canCancel, boolean assignedToCenter, List<StaffAction> staffActions, String centerPhone,
+            Instant receivedAt, Instant completedAt, Long version) {
         public static Details from(CollectionRequest request) {
             return from(request, false, List.of(), null);
         }
@@ -104,7 +141,7 @@ public final class RequestDtos {
             return new Details(Summary.from(request), request.getCenterId(), request.getDevices(), request.getCollectionAddress(),
                     request.getContactPhone(), request.getNotes(), request.getCollectionInstructions(), request.getRejectionReason(),
                     request.getCancellationReason(), request.getActivityHistory(), !assignedToCenter && request.canCancel(),
-                    assignedToCenter, staffActions, centerPhone);
+                    assignedToCenter, staffActions, centerPhone, request.getReceivedAt(), request.getCompletedAt(), request.getVersion());
         }
     }
 
@@ -113,5 +150,9 @@ public final class RequestDtos {
 
     private static String clean(String text) {
         return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    private static BigDecimal normalizeWeight(BigDecimal weight) {
+        return weight == null ? null : weight.stripTrailingZeros();
     }
 }

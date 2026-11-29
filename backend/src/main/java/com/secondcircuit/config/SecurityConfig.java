@@ -44,7 +44,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/requests").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/requests", "/api/requests/{id}").hasAnyRole("USER", "CENTER_STAFF")
                         .requestMatchers(HttpMethod.PATCH, "/api/requests/{id}/accept", "/api/requests/{id}/reject",
-                                "/api/requests/{id}/schedule").hasRole("CENTER_STAFF")
+                                "/api/requests/{id}/schedule", "/api/requests/{id}/receive", "/api/requests/{id}/processing",
+                                "/api/requests/{id}/complete").hasRole("CENTER_STAFF")
+                        .requestMatchers(HttpMethod.PUT, "/api/requests/{id}/outcomes").hasRole("CENTER_STAFF")
                         .requestMatchers(HttpMethod.PATCH, "/api/requests/{id}/cancel").hasAnyRole("USER", "CENTER_STAFF")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()

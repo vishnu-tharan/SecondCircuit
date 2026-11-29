@@ -370,10 +370,19 @@ button.primary-link {
   padding: 0;
 }
 
-.request-list li {
+.request-list > li {
   padding: 0.85rem;
   border: 1px solid #d8e1d3;
   border-radius: 0.65rem;
+}
+
+.request-outcomes {
+  margin: 0.6rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.request-outcomes li + li {
+  margin-top: 0.35rem;
 }
 
 .request-list p,

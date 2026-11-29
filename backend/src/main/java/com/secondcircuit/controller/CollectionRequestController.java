@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -72,6 +73,28 @@ public class CollectionRequestController {
     public RequestDtos.Details cancel(Authentication account, @PathVariable String id,
             @Valid @RequestBody RequestDtos.Cancellation input) {
         return requests.cancel(account.getName(), id, input, isCenterStaff(account));
+    }
+
+    @PatchMapping("/{id}/receive")
+    public RequestDtos.Details receive(Authentication account, @PathVariable String id,
+            @Valid @RequestBody RequestDtos.Receipt input) {
+        return requests.receive(account.getName(), id, input);
+    }
+
+    @PatchMapping("/{id}/processing")
+    public RequestDtos.Details startProcessing(Authentication account, @PathVariable String id) {
+        return requests.startProcessing(account.getName(), id);
+    }
+
+    @PutMapping("/{id}/outcomes")
+    public RequestDtos.Details saveOutcomes(Authentication account, @PathVariable String id,
+            @Valid @RequestBody RequestDtos.OutcomesUpdate input) {
+        return requests.saveOutcomes(account.getName(), id, input);
+    }
+
+    @PatchMapping("/{id}/complete")
+    public RequestDtos.Details complete(Authentication account, @PathVariable String id) {
+        return requests.complete(account.getName(), id);
     }
 
     private static boolean isCenterStaff(Authentication account) {

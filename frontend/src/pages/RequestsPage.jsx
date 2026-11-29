@@ -47,6 +47,9 @@ export default function RequestsPage({ assigned = false }) {
             <option value="PENDING">Incoming</option>
             <option value="ACCEPTED">Accepted</option>
             <option value="SCHEDULED">Scheduled</option>
+            <option value="RECEIVED">Received</option>
+            <option value="PROCESSING">Processing</option>
+            <option value="COMPLETED">Completed</option>
             <option value="ALL">All requests</option>
           </select></label>
         </div>

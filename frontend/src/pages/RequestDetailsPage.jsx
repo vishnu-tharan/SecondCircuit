@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import api, { errorMessage } from '../api.js';
-import RequestActions from '../components/RequestActions.jsx';
-import RequestTimeline from '../components/RequestTimeline.jsx';
+import RequestActions, { outcomeLabels } from '../components/RequestActions.jsx';
+import RequestTimeline, { formatRequestTimestamp } from '../components/RequestTimeline.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -55,6 +55,8 @@ export default function RequestDetailsPage() {
             <div><dt>Method</dt><dd>{summary.collectionMethod === 'PICKUP' ? 'Pickup' : 'Drop-off'}</dd></div>
             <div><dt>Preferred date</dt><dd><time dateTime={summary.preferredDate}>{summary.preferredDate}</time></dd></div>
             {summary.scheduledDate && <div><dt>Scheduled date</dt><dd><time dateTime={summary.scheduledDate}>{summary.scheduledDate}</time></dd></div>}
+            {request.receivedAt && <div><dt>Received</dt><dd><time dateTime={request.receivedAt}>{formatRequestTimestamp(request.receivedAt)}</time></dd></div>}
+            {request.completedAt && <div><dt>Completed</dt><dd><time dateTime={request.completedAt}>{formatRequestTimestamp(request.completedAt)}</time></dd></div>}
             {request.collectionAddress && <div><dt>Pickup address</dt><dd>{request.collectionAddress}</dd></div>}
             {request.contactPhone && <div><dt>Contact phone</dt><dd>{request.contactPhone}</dd></div>}
             {request.notes && <div><dt>Pickup instructions</dt><dd>{request.notes}</dd></div>}
@@ -72,11 +74,28 @@ export default function RequestDetailsPage() {
             {request.devices.map((device) => (
               <li key={device.deviceId}>
                 <strong>{device.name}</strong>
-                <p>{formatLabel(device.category)} · {formatLabel(device.condition)} · Quantity {device.requestedQuantity}</p>
+                <p>{formatLabel(device.category)} · {formatLabel(device.condition)} · Requested quantity {device.requestedQuantity}</p>
                 {(device.brand || device.model) && <p>{[device.brand, device.model].filter(Boolean).join(' ')}</p>}
                 {device.estimatedWeightKg && <p>Estimated weight {device.estimatedWeightKg} kg</p>}
                 {device.description && <p>{device.description}</p>}
                 {device.safetyNotes && <p><strong>Safety notes</strong> {device.safetyNotes}</p>}
+                {device.receivedQuantity != null && (
+                  <>
+                    <p><strong>Received quantity</strong> {device.receivedQuantity} · <strong>Measured weight</strong> {device.measuredWeightKg} kg</p>
+                    {device.discrepancyNotes && <p><strong>Quantity difference</strong> {device.discrepancyNotes}</p>}
+                  </>
+                )}
+                {device.processingOutcomes?.length > 0 && (
+                  <ul className="request-outcomes" aria-label={`${device.name} outcomes`}>
+                    {device.processingOutcomes.map((outcome, index) => (
+                      <li key={`${outcome.outcomeType}-${outcome.processedAt}-${index}`}>
+                        <strong>{outcomeLabels[outcome.outcomeType]}</strong> · Quantity {outcome.quantity} · {outcome.weightKg} kg
+                        {' · '}<time dateTime={outcome.processedAt}>{outcome.processedAt}</time>
+                        {outcome.notes && <p>{outcome.notes}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>

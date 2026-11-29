@@ -3,20 +3,27 @@ package com.secondcircuit.service;
 import com.secondcircuit.dto.RequestDtos;
 import com.secondcircuit.dto.RequestDtos.StaffAction;
 import com.secondcircuit.model.CollectionRequest;
+import com.secondcircuit.model.CollectionRequest.Device;
+import com.secondcircuit.model.CollectionRequest.ProcessingOutcome;
 import com.secondcircuit.model.CollectionRequest.Status;
 import com.secondcircuit.model.RecyclingCenter;
 import com.secondcircuit.model.RecyclingCenter.CollectionMethod;
 import com.secondcircuit.repository.CollectionRequestRepository;
 import com.secondcircuit.repository.RecyclingCenterRepository;
+import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -152,6 +159,102 @@ public class CollectionRequestService {
         return assignedDetails(requests.save(request), center);
     }
 
+    public RequestDtos.Details receive(String operatorId, String id, RequestDtos.Receipt input) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        CollectionRequest request = assignedRequest(center, id);
+        requireStatus(request, Status.SCHEDULED, "Only scheduled requests can be marked as received.");
+
+        Map<String, RequestDtos.ReceivedDevice> entries = deviceEntries(request.getDevices(), input.devices(), RequestDtos.ReceivedDevice::deviceId);
+        List<Device> received = request.getDevices().stream().map(device -> recordReceipt(device, entries.get(device.deviceId()))).toList();
+        if (received.stream().noneMatch(device -> device.receivedQuantity() > 0)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Record at least one received device to confirm this handover.");
+        }
+        request.receive(received, operatorId, users.profile(operatorId).name());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    public RequestDtos.Details startProcessing(String operatorId, String id) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        CollectionRequest request = assignedRequest(center, id);
+        requireStatus(request, Status.RECEIVED, "Confirm device receipt before starting processing.");
+        request.startProcessing(operatorId, users.profile(operatorId).name());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    public RequestDtos.Details saveOutcomes(String operatorId, String id, RequestDtos.OutcomesUpdate input) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        CollectionRequest request = assignedRequest(center, id);
+        requireStatus(request, Status.PROCESSING, "Outcomes can be recorded while this request is processing.");
+
+        List<Device> received = request.getDevices().stream().filter(device -> device.receivedQuantity() > 0).toList();
+        Map<String, RequestDtos.DeviceOutcomes> entries = deviceEntries(received, input.devices(), RequestDtos.DeviceOutcomes::deviceId);
+        LocalDate receiptDate = request.getReceivedAt().atZone(COLLECTION_ZONE).toLocalDate();
+        LocalDate today = LocalDate.now(COLLECTION_ZONE);
+        List<Device> updated = request.getDevices().stream().map(device -> {
+            if (device.receivedQuantity() == 0) return device;
+            var outcomes = entries.get(device.deviceId()).outcomes();
+            return recordDeviceOutcomes(device, outcomes, receiptDate, today);
+        }).toList();
+
+        if (updated.equals(request.getDevices())) return assignedDetails(request, center);
+        if (!Objects.equals(input.version(), request.getVersion())) {
+            throw new ApiException(HttpStatus.CONFLICT, "The outcomes changed since you opened this request. Refresh and try again.");
+        }
+        request.recordOutcomes(updated, operatorId, users.profile(operatorId).name());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    public RequestDtos.Details complete(String operatorId, String id) {
+        RecyclingCenter center = operatorCenter(operatorId);
+        CollectionRequest request = assignedRequest(center, id);
+        requireStatus(request, Status.PROCESSING, "Only a processing request can be completed.");
+        if (!request.allReceivedDevicesHaveOutcomes()) {
+            throw new ApiException(HttpStatus.CONFLICT, "Record an outcome for every received item before completing the request.");
+        }
+        request.complete(operatorId, users.profile(operatorId).name());
+        return assignedDetails(requests.save(request), center);
+    }
+
+    private static <T> Map<String, T> deviceEntries(List<Device> devices, List<T> entries, Function<T, String> deviceId) {
+        Map<String, T> byId = new HashMap<>();
+        for (T entry : entries) {
+            if (byId.putIfAbsent(deviceId.apply(entry), entry) != null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Include only one record per device entry.");
+            }
+        }
+        if (byId.size() != devices.size() || devices.stream().anyMatch(device -> !byId.containsKey(device.deviceId()))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Include a record for each device entry shown for this action.");
+        }
+        return byId;
+    }
+
+    private static Device recordReceipt(Device device, RequestDtos.ReceivedDevice received) {
+        if (received.quantity() != device.requestedQuantity() && received.discrepancyNotes() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Explain the difference in quantity for " + device.name() + ".");
+        }
+        if (received.quantity() == 0 && received.weightKg().signum() != 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Use zero measured weight for items that were not received.");
+        }
+        return device.withReceipt(received.quantity(), received.weightKg(), received.discrepancyNotes());
+    }
+
+    private static Device recordDeviceOutcomes(Device device, List<RequestDtos.OutcomeInput> inputs,
+            LocalDate receiptDate, LocalDate today) {
+        if (inputs.stream().anyMatch(outcome -> outcome.processedAt().isBefore(receiptDate) || outcome.processedAt().isAfter(today))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Use processing dates between the receipt date and today.");
+        }
+        List<ProcessingOutcome> outcomes = inputs.stream().map(RequestDtos.OutcomeInput::toOutcome).toList();
+        int quantity = outcomes.stream().mapToInt(ProcessingOutcome::quantity).sum();
+        if (quantity > device.receivedQuantity()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Outcome quantities exceed the received quantity for " + device.name() + ".");
+        }
+        BigDecimal weight = outcomes.stream().map(ProcessingOutcome::weightKg).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (weight.compareTo(device.measuredWeightKg()) > 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Outcome weights exceed the measured weight for " + device.name() + ".");
+        }
+        return device.withOutcomes(outcomes);
+    }
+
     public RequestDtos.Details cancel(String userId, String id, RequestDtos.Cancellation input, boolean centerStaff) {
         var owned = requests.findByIdAndUserId(id, userId);
         if (owned.isPresent()) return cancelOwned(userId, owned.get(), input.reason());
@@ -232,7 +335,10 @@ public class CollectionRequestService {
         List<StaffAction> actions = switch (request.getStatus()) {
             case PENDING -> center.isActive() ? List.of(StaffAction.ACCEPT, StaffAction.REJECT) : List.of(StaffAction.REJECT);
             case ACCEPTED -> center.isActive() ? List.of(StaffAction.SCHEDULE) : List.of();
-            case SCHEDULED -> List.of(StaffAction.CANCEL);
+            case SCHEDULED -> List.of(StaffAction.RECEIVE, StaffAction.CANCEL);
+            case RECEIVED -> List.of(StaffAction.START_PROCESSING);
+            case PROCESSING -> request.allReceivedDevicesHaveOutcomes()
+                    ? List.of(StaffAction.RECORD_OUTCOMES, StaffAction.COMPLETE) : List.of(StaffAction.RECORD_OUTCOMES);
             default -> List.of();
         };
         return RequestDtos.Details.from(request, true, actions, null);

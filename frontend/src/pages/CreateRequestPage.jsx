@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errorMessage, sendWithCsrf } from '../api.js';
-import { todayInSriLanka } from '../components/RequestTimeline.jsx';
+import { dayInSriLanka } from '../components/RequestTimeline.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const conditions = {
@@ -110,7 +110,7 @@ function RequestForm({ center }) {
             {center.pickupAvailable && <option value="PICKUP">Pickup</option>}
             {center.dropOffAvailable && <option value="DROP_OFF">Drop-off</option>}
           </select></label>
-          <label>Preferred date<input type="date" name="preferredDate" min={todayInSriLanka()} required /></label>
+          <label>Preferred date<input type="date" name="preferredDate" min={dayInSriLanka()} required /></label>
         </div>
         {method === 'PICKUP' && (
           <>

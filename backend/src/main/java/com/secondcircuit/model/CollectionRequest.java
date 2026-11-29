@@ -16,11 +16,42 @@ public class CollectionRequest {
 
     public enum Status { PENDING, ACCEPTED, SCHEDULED, RECEIVED, PROCESSING, COMPLETED, REJECTED, CANCELLED }
     public enum Condition { WORKING, PARTIALLY_WORKING, NOT_WORKING, DAMAGED }
-    public enum Action { SUBMITTED, ACCEPTED, REJECTED, SCHEDULED, CANCELLED }
+    public enum Action { SUBMITTED, ACCEPTED, REJECTED, SCHEDULED, RECEIVED, PROCESSING_STARTED, OUTCOMES_RECORDED, COMPLETED, CANCELLED }
+    public enum OutcomeType { REUSED, REPAIRED, RECYCLED, TRANSFERRED_FOR_TREATMENT }
 
     public record Device(String deviceId, String name, DeviceCategory category, String brand, String model,
             Condition condition, int requestedQuantity, @Field(targetType = FieldType.DECIMAL128) BigDecimal estimatedWeightKg,
-            String description, String safetyNotes) {
+            String description, String safetyNotes, Integer receivedQuantity,
+            @Field(targetType = FieldType.DECIMAL128) BigDecimal measuredWeightKg, String discrepancyNotes,
+            List<ProcessingOutcome> processingOutcomes) {
+
+        public Device {
+            processingOutcomes = processingOutcomes == null ? List.of() : List.copyOf(processingOutcomes);
+        }
+
+        public Device(String deviceId, String name, DeviceCategory category, String brand, String model,
+                Condition condition, int requestedQuantity, BigDecimal estimatedWeightKg, String description, String safetyNotes) {
+            this(deviceId, name, category, brand, model, condition, requestedQuantity, estimatedWeightKg,
+                    description, safetyNotes, null, null, null, List.of());
+        }
+
+        public Device withReceipt(int quantity, BigDecimal weight, String discrepancy) {
+            return new Device(deviceId, name, category, brand, model, condition, requestedQuantity, estimatedWeightKg,
+                    description, safetyNotes, quantity, weight, discrepancy, List.of());
+        }
+
+        public Device withOutcomes(List<ProcessingOutcome> outcomes) {
+            return new Device(deviceId, name, category, brand, model, condition, requestedQuantity, estimatedWeightKg,
+                    description, safetyNotes, receivedQuantity, measuredWeightKg, discrepancyNotes, outcomes);
+        }
+
+        public int processedQuantity() {
+            return processingOutcomes.stream().mapToInt(ProcessingOutcome::quantity).sum();
+        }
+    }
+
+    public record ProcessingOutcome(OutcomeType outcomeType, int quantity,
+            @Field(targetType = FieldType.DECIMAL128) BigDecimal weightKg, String notes, String processedAt) {
     }
 
     public record Activity(Action action, Status previousStatus, Status newStatus, String performedBy,
@@ -49,6 +80,8 @@ public class CollectionRequest {
     private List<Activity> activityHistory;
     private Instant createdAt;
     private Instant updatedAt;
+    private Instant receivedAt;
+    private Instant completedAt;
     @Version
     private Long version;
 
@@ -101,6 +134,32 @@ public class CollectionRequest {
         recordAction(Action.CANCELLED, Status.CANCELLED, actorId, actorName, reason);
     }
 
+    public void receive(List<Device> receivedDevices, String actorId, String actorName) {
+        devices = List.copyOf(receivedDevices);
+        recordAction(Action.RECEIVED, Status.RECEIVED, actorId, actorName, null);
+        receivedAt = updatedAt;
+    }
+
+    public void startProcessing(String actorId, String actorName) {
+        recordAction(Action.PROCESSING_STARTED, Status.PROCESSING, actorId, actorName, null);
+    }
+
+    public void recordOutcomes(List<Device> processedDevices, String actorId, String actorName) {
+        devices = List.copyOf(processedDevices);
+        recordAction(Action.OUTCOMES_RECORDED, Status.PROCESSING, actorId, actorName, null);
+    }
+
+    public boolean allReceivedDevicesHaveOutcomes() {
+        return devices.stream().anyMatch(device -> device.receivedQuantity() != null && device.receivedQuantity() > 0)
+                && devices.stream().allMatch(device -> device.receivedQuantity() != null
+                        && device.processedQuantity() == device.receivedQuantity());
+    }
+
+    public void complete(String actorId, String actorName) {
+        recordAction(Action.COMPLETED, Status.COMPLETED, actorId, actorName, null);
+        completedAt = updatedAt;
+    }
+
     private void recordAction(Action action, Status nextStatus, String actorId, String actorName, String notes) {
         Status previousStatus = status;
         status = nextStatus;
@@ -126,4 +185,7 @@ public class CollectionRequest {
     public String getCancellationReason() { return cancellationReason; }
     public List<Activity> getActivityHistory() { return activityHistory; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getReceivedAt() { return receivedAt; }
+    public Instant getCompletedAt() { return completedAt; }
+    public Long getVersion() { return version; }
 }
