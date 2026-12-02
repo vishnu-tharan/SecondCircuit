@@ -33,7 +33,7 @@ public class DeviceHelperService {
     private static final String DEFAULT_MODEL = "gemini-flash-latest";
     private static final String BACKUP_MODEL = "gemini-3.8-flash";
     private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
-    private static final Duration TIMEOUT = Duration.ofSeconds(15);
+    private static final Duration TIMEOUT = Duration.ofSeconds(25);
     private static final BigDecimal MIN_WEIGHT = new BigDecimal("0.001");
     private static final BigDecimal MAX_WEIGHT = new BigDecimal("99999.999");
     private static final Pattern NUMBER_PATTERN = Pattern.compile("\\b([1-9][0-9]{0,2})\\b");
@@ -99,20 +99,32 @@ public class DeviceHelperService {
 
         Map<String, Object> generationConfig = new LinkedHashMap<>();
         generationConfig.put("temperature", 0.2);
+        generationConfig.put("maxOutputTokens", 400);
         generationConfig.put("responseMimeType", "application/json");
+        generationConfig.put("thinkingConfig", Map.of("thinkingLevel", "low"));
 
         Map<String, Object> body = Map.of(
                 "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
                 "generationConfig", generationConfig);
         String payload = json.writeValueAsString(body);
 
-        HttpResponse<String> response = sendGeminiRequest(model, payload);
-        if (response.statusCode() == 404 && !BACKUP_MODEL.equals(model)) {
-            log.warn("Gemini device helper returned HTTP 404 for model {}, trying {}.", model, BACKUP_MODEL);
-            response = sendGeminiRequest(BACKUP_MODEL, payload);
+        String targetModel = model;
+        HttpResponse<String> response = sendGeminiRequest(targetModel, payload);
+        if (response.statusCode() == 400) {
+            // Retry without thinkingConfig in case an older custom GEMINI_MODEL is configured.
+            generationConfig.remove("thinkingConfig");
+            payload = json.writeValueAsString(Map.of(
+                    "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
+                    "generationConfig", generationConfig));
+            response = sendGeminiRequest(targetModel, payload);
+        }
+        if (response.statusCode() == 404 && !BACKUP_MODEL.equals(targetModel)) {
+            log.warn("Gemini device helper returned HTTP 404 for model {}, trying {}.", targetModel, BACKUP_MODEL);
+            targetModel = BACKUP_MODEL;
+            response = sendGeminiRequest(targetModel, payload);
         }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            log.warn("Gemini device helper returned HTTP {} for model {}.", response.statusCode(), model);
+            log.warn("Gemini device helper returned HTTP {} for model {}.", response.statusCode(), targetModel);
             return null;
         }
         JsonNode root = json.readTree(response.body());
