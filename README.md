@@ -2,14 +2,16 @@
 
 SecondCircuit helps people in Sri Lanka hand over unwanted electronics for repair, reuse or recycling. People can find a recycling center, arrange a pickup or drop-off and track what happens to each device. Centers record the handover and processing outcomes, and administrators review center applications and collection activity.
 
+**Live demo:** [https://secondcircuit.onrender.com](https://secondcircuit.onrender.com/) *(hosted on Render's free tier, so the first visit after inactivity may take 30–50 seconds to wake up).*
+
 ## What you can do
 
 | Role | Main actions |
 | --- | --- |
 | Visitor | Search approved, active centers by name, district, town, device category or collection method. View center details, the recycling guide and community impact totals. |
-| User | Register, edit your profile, apply to operate a center, submit pickup or drop-off requests, track each request and view your personal contribution. |
+| User | Register, edit your profile, change your password, apply to operate a center, submit pickup or drop-off requests, track each request and view your personal contribution. |
 | Center staff | Maintain public contact details and opening hours. Review assigned requests, confirm handovers, record measured weights and log processing outcomes. |
-| Administrator | Approve, reject or suspend centers, manage account activation and review all requests and their outcomes. |
+| Administrator | Approve, reject, suspend or reactivate centers, manage account activation and review all requests and their outcomes. |
 
 ## Run locally
 
