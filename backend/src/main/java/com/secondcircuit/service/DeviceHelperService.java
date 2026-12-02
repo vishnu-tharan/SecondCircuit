@@ -30,8 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class DeviceHelperService {
 
     private static final Logger log = LoggerFactory.getLogger(DeviceHelperService.class);
-    private static final String DEFAULT_MODEL = "gemini-flash-latest";
-    private static final String BACKUP_MODEL = "gemini-3.8-flash";
+    private static final String DEFAULT_MODEL = "gemini-flash-lite-latest";
+    private static final String BACKUP_MODEL = "gemini-flash-latest";
     private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
     private static final Duration TIMEOUT = Duration.ofSeconds(25);
     private static final BigDecimal MIN_WEIGHT = new BigDecimal("0.001");
@@ -99,7 +99,7 @@ public class DeviceHelperService {
 
         Map<String, Object> generationConfig = new LinkedHashMap<>();
         generationConfig.put("temperature", 0.2);
-        generationConfig.put("maxOutputTokens", 400);
+        generationConfig.put("maxOutputTokens", 1024);
         generationConfig.put("responseMimeType", "application/json");
         generationConfig.put("thinkingConfig", Map.of("thinkingLevel", "low"));
 
@@ -118,8 +118,10 @@ public class DeviceHelperService {
                     "generationConfig", generationConfig));
             response = sendGeminiRequest(targetModel, payload);
         }
-        if (response.statusCode() == 404 && !BACKUP_MODEL.equals(targetModel)) {
-            log.warn("Gemini device helper returned HTTP 404 for model {}, trying {}.", targetModel, BACKUP_MODEL);
+        if ((response.statusCode() == 404 || response.statusCode() == 429 || response.statusCode() == 503)
+                && !BACKUP_MODEL.equals(targetModel)) {
+            log.warn("Gemini device helper returned HTTP {} for model {}, trying {}.",
+                    response.statusCode(), targetModel, BACKUP_MODEL);
             targetModel = BACKUP_MODEL;
             response = sendGeminiRequest(targetModel, payload);
         }
