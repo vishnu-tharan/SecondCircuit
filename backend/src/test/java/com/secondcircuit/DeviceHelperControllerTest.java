@@ -100,9 +100,10 @@ class DeviceHelperControllerTest {
                 {
                   "candidates": [{
                     "content": {
-                      "parts": [{
-                        "text": "{\\"name\\":\\"HP Pavilion Laptop\\",\\"category\\":\\"LAPTOPS_AND_TABLETS\\",\\"brand\\":\\"HP\\",\\"model\\":\\"Pavilion\\",\\"condition\\":\\"DAMAGED\\",\\"quantity\\":1,\\"estimatedWeightKg\\":2.1,\\"safetyNotes\\":\\"Swollen battery: do not charge or puncture.\\",\\"tip\\":\\"Ask the center about safe battery removal and repair.\\"}"
-                      }]
+                      "parts": [
+                        {"thought": true, "text": "thinking..."},
+                        {"text": "{\\"name\\":\\"HP Pavilion Laptop\\",\\"category\\":\\"LAPTOPS_AND_TABLETS\\",\\"brand\\":\\"HP\\",\\"model\\":\\"Pavilion\\",\\"condition\\":\\"DAMAGED\\",\\"quantity\\":1,\\"estimatedWeightKg\\":2.1,\\"safetyNotes\\":\\"Swollen battery: do not charge or puncture.\\",\\"tip\\":\\"Ask the center about safe battery removal and repair.\\"}"}
+                      ]
                     }
                   }]
                 }

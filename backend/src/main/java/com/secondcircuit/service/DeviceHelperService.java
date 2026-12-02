@@ -11,12 +11,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -26,8 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class DeviceHelperService {
 
+    private static final Logger log = LoggerFactory.getLogger(DeviceHelperService.class);
     private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
-    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration TIMEOUT = Duration.ofSeconds(15);
     private static final BigDecimal MIN_WEIGHT = new BigDecimal("0.001");
     private static final BigDecimal MAX_WEIGHT = new BigDecimal("99999.999");
     private static final Pattern NUMBER_PATTERN = Pattern.compile("\\b([1-9][0-9]{0,2})\\b");
@@ -65,8 +69,8 @@ public class DeviceHelperService {
                 if (aiSuggestion != null) {
                     return aiSuggestion;
                 }
-            } catch (Exception ignored) {
-                // Fall back to the built-in estimator so request creation never breaks.
+            } catch (Exception exception) {
+                log.warn("Gemini device helper failed ({}), using built-in fallback.", exception.getClass().getSimpleName());
             }
         }
         return suggestWithFallback(description);
@@ -91,9 +95,16 @@ public class DeviceHelperService {
                 User description: %s
                 """.formatted(categories, conditions, description);
 
+        Map<String, Object> generationConfig = new LinkedHashMap<>();
+        generationConfig.put("temperature", 0.2);
+        generationConfig.put("responseMimeType", "application/json");
+        if (model.startsWith("gemini-2.5")) {
+            generationConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
+        }
+
         Map<String, Object> body = Map.of(
                 "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
-                "generationConfig", Map.of("temperature", 0.2, "responseMimeType", "application/json"));
+                "generationConfig", generationConfig);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(GEMINI_URL.formatted(model)))
@@ -105,15 +116,38 @@ public class DeviceHelperService {
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            log.warn("Gemini device helper returned HTTP {} for model {}.", response.statusCode(), model);
             return null;
         }
         JsonNode root = json.readTree(response.body());
-        JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
-        if (!textNode.isString()) {
+        JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
+        String text = extractTextPart(parts);
+        if (text == null) {
+            log.warn("Gemini device helper response contained no text part.");
             return null;
         }
-        String raw = stripCodeFence(textNode.asString());
-        return parseSuggestion(raw, description);
+        AiDtos.DeviceSuggestion parsed = parseSuggestion(stripCodeFence(text), description);
+        if (parsed == null) {
+            log.warn("Gemini device helper returned an unrecognized JSON structure.");
+        }
+        return parsed;
+    }
+
+    private static String extractTextPart(JsonNode parts) {
+        if (!parts.isArray()) {
+            return null;
+        }
+        String fallback = null;
+        for (JsonNode part : parts) {
+            JsonNode textNode = part.path("text");
+            if (textNode.isString()) {
+                if (!part.path("thought").asBoolean(false)) {
+                    return textNode.asString();
+                }
+                fallback = textNode.asString();
+            }
+        }
+        return fallback;
     }
 
     AiDtos.DeviceSuggestion parseSuggestion(String rawJson, String originalDescription) {

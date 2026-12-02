@@ -54,7 +54,7 @@ function DeviceFields({ deviceId, number, categories, canRemove, remove }) {
     setHelperBusy(true);
     setHelperError('');
     try {
-      const { data } = await sendWithCsrf('post', '/api/ai/device-helper', { description: text }, {}, { timeout: 15000 });
+      const { data } = await sendWithCsrf('post', '/api/ai/device-helper', { description: text }, {}, { timeout: 20000 });
       const accepted = categories.some((category) => category.value === data.category);
       setDefaults({
         name: data.name ?? '',
