@@ -135,7 +135,7 @@ class DeviceHelperControllerTest {
         var constructor = DeviceHelperService.class.getDeclaredConstructor(
                 JsonMapper.class, HttpClient.class, String.class, String.class);
         constructor.setAccessible(true);
-        return constructor.newInstance(json, client, apiKey, "gemini-2.5-flash");
+        return constructor.newInstance(json, client, apiKey, "gemini-flash-latest");
     }
 
     private RequestPostProcessor account(String id, User.Role role) {

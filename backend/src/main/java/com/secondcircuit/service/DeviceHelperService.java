@@ -30,6 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class DeviceHelperService {
 
     private static final Logger log = LoggerFactory.getLogger(DeviceHelperService.class);
+    private static final String DEFAULT_MODEL = "gemini-flash-latest";
+    private static final String BACKUP_MODEL = "gemini-3.8-flash";
     private static final String GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
     private static final BigDecimal MIN_WEIGHT = new BigDecimal("0.001");
@@ -51,7 +53,7 @@ public class DeviceHelperService {
     @Autowired
     public DeviceHelperService(JsonMapper json,
             @Value("${GEMINI_API_KEY:}") String apiKey,
-            @Value("${GEMINI_MODEL:gemini-2.5-flash}") String model) {
+            @Value("${GEMINI_MODEL:" + DEFAULT_MODEL + "}") String model) {
         this(json, HttpClient.newBuilder().connectTimeout(TIMEOUT).build(), apiKey, model);
     }
 
@@ -59,7 +61,7 @@ public class DeviceHelperService {
         this.json = json;
         this.httpClient = httpClient;
         this.apiKey = apiKey == null ? "" : apiKey.strip();
-        this.model = (model == null || model.isBlank()) ? "gemini-2.5-flash" : model.strip();
+        this.model = (model == null || model.isBlank()) ? DEFAULT_MODEL : model.strip();
     }
 
     public AiDtos.DeviceSuggestion suggest(String description) {
@@ -98,23 +100,17 @@ public class DeviceHelperService {
         Map<String, Object> generationConfig = new LinkedHashMap<>();
         generationConfig.put("temperature", 0.2);
         generationConfig.put("responseMimeType", "application/json");
-        if (model.startsWith("gemini-2.5")) {
-            generationConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
-        }
 
         Map<String, Object> body = Map.of(
                 "contents", List.of(Map.of("parts", List.of(Map.of("text", prompt)))),
                 "generationConfig", generationConfig);
+        String payload = json.writeValueAsString(body);
 
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(GEMINI_URL.formatted(model)))
-                .timeout(TIMEOUT)
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
-                .build();
-
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = sendGeminiRequest(model, payload);
+        if (response.statusCode() == 404 && !BACKUP_MODEL.equals(model)) {
+            log.warn("Gemini device helper returned HTTP 404 for model {}, trying {}.", model, BACKUP_MODEL);
+            response = sendGeminiRequest(BACKUP_MODEL, payload);
+        }
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             log.warn("Gemini device helper returned HTTP {} for model {}.", response.statusCode(), model);
             return null;
@@ -131,6 +127,17 @@ public class DeviceHelperService {
             log.warn("Gemini device helper returned an unrecognized JSON structure.");
         }
         return parsed;
+    }
+
+    private HttpResponse<String> sendGeminiRequest(String targetModel, String payload) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(GEMINI_URL.formatted(targetModel)))
+                .timeout(TIMEOUT)
+                .header("Content-Type", "application/json")
+                .header("x-goog-api-key", apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .build();
+        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private static String extractTextPart(JsonNode parts) {
