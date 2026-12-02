@@ -41,6 +41,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/centers/my-center").hasAnyRole("USER", "CENTER_STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/centers", "/api/centers/{id}").permitAll()
                         .requestMatchers(HttpMethod.PUT, "/api/centers/my-center").hasRole("CENTER_STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/ai/device-helper").hasRole("USER")
                         .requestMatchers(HttpMethod.POST, "/api/requests").hasRole("USER")
                         .requestMatchers(HttpMethod.GET, "/api/requests", "/api/requests/{id}").hasAnyRole("USER", "CENTER_STAFF", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/requests/{id}/accept", "/api/requests/{id}/reject",

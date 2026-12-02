@@ -60,6 +60,8 @@ The health endpoint returns HTTP `200` with `status` and `mongodb` set to `UP` w
 | `ADMIN_EMAIL` | Email for the first administrator. Use it together with `ADMIN_PASSWORD`. |
 | `ADMIN_PASSWORD` | Password for the first administrator. Requires at least 10 characters and at most 72 UTF-8 bytes. |
 | `SESSION_COOKIE_SECURE` | Set to `true` when serving the app over HTTPS. Defaults to `false` for local HTTP. |
+| `FORWARD_HEADERS_STRATEGY` | Set to `framework` when running behind a reverse proxy (such as Render). Defaults to `none`. |
+| `GEMINI_API_KEY` | Optional Google Gemini API key for the Smart Device Helper on the New Request form. Falls back to a built-in estimator when omitted. |
 | `MONGODB_TEST_URI` | Optional connection string for the workflow integration test. It must select a separate database called `secondcircuit_test`. |
 
 Keep credentials in your terminal environment. For example, to create the first administrator, run the following from the `backend` directory with MongoDB running.
@@ -250,6 +252,7 @@ The [frontend](frontend/) is a React single-page app written in JavaScript and b
 | `GET /api/auth/csrf`, `POST /api/auth/register`, `POST /login`, `POST /logout`, `GET /api/auth/me` | Fetch a CSRF token, register, open or close a session and view the current account. |
 | `GET /api/users/profile`, `PUT /api/users/profile`, `PUT /api/users/password` | Read or update your profile and change your password. |
 | `POST /api/centers/apply`, `GET /api/centers/my-center`, `PUT /api/centers/my-center` | Apply to operate a center, check your application and update contact details as center staff. |
+| `POST /api/ai/device-helper` | Suggest device category, condition, estimated weight, safety warning and reuse/recycling tip from a short description. |
 | `POST /api/requests`, `GET /api/requests`, `GET /api/requests/{id}` | Create, list and view requests within the caller's role and ownership permissions. List parameters include `page`, `assigned`, `status`, `search`, `from` and `to`. |
 | `PATCH /api/requests/{id}/accept`, `/reject`, `/schedule`, `/receive`, `/processing`, `/complete` | Advance or reject a request as assigned center staff. Each suffix uses the same `/api/requests/{id}` prefix. |
 | `PATCH /api/requests/{id}/cancel`, `PUT /api/requests/{id}/outcomes` | Cancel an eligible request or save outcomes while it is processing. Only assigned staff can save outcomes. |

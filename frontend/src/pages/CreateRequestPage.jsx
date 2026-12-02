@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errorMessage, sendWithCsrf } from '../api.js';
 import { dayInSriLanka } from '../components/RequestTimeline.jsx';
@@ -11,6 +12,19 @@ const conditions = {
   DAMAGED: 'Damaged',
 };
 
+const categoryLabels = {
+  MOBILE_PHONES: 'Mobile phones',
+  LAPTOPS_AND_TABLETS: 'Laptops and tablets',
+  DESKTOP_COMPUTERS: 'Desktop computers',
+  MONITORS: 'Monitors',
+  PRINTERS_AND_SCANNERS: 'Printers and scanners',
+  COMPUTER_ACCESSORIES: 'Computer accessories',
+  NETWORK_EQUIPMENT: 'Network equipment',
+  CHARGERS_AND_CABLES: 'Chargers and cables',
+  BATTERIES: 'Batteries',
+  OTHER_ELECTRONICS: 'Other electronics',
+};
+
 function createSubmissionKey() {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -21,31 +35,111 @@ function createSubmissionKey() {
 }
 
 function DeviceFields({ deviceId, number, categories, canRemove, remove }) {
+  const { refreshSession } = useAuth();
   const field = (name) => `device-${deviceId}-${name}`;
+  const [prompt, setPrompt] = useState('');
+  const [helperBusy, setHelperBusy] = useState(false);
+  const [helperError, setHelperError] = useState('');
+  const [suggestion, setSuggestion] = useState(null);
+  const [fillKey, setFillKey] = useState(0);
+  const [defaults, setDefaults] = useState({});
+
+  async function suggestDetails() {
+    const text = prompt.trim();
+    if (!text) {
+      setHelperError('Describe your device in a few words first.');
+      return;
+    }
+    if (helperBusy) return;
+    setHelperBusy(true);
+    setHelperError('');
+    try {
+      const { data } = await sendWithCsrf('post', '/api/ai/device-helper', { description: text }, {}, { timeout: 15000 });
+      const accepted = categories.some((category) => category.value === data.category);
+      setDefaults({
+        name: data.name ?? '',
+        category: accepted ? data.category : '',
+        brand: data.brand ?? '',
+        model: data.model ?? '',
+        condition: data.condition ?? '',
+        quantity: data.quantity ?? 1,
+        estimatedWeightKg: data.estimatedWeightKg ?? '',
+        description: text,
+        safetyNotes: data.safetyNotes ?? '',
+      });
+      setSuggestion({ ...data, accepted });
+      setFillKey((value) => value + 1);
+    } catch (error) {
+      if (error.response?.status === 401) await refreshSession();
+      else setHelperError(errorMessage(error, 'Could not suggest device details. You can fill the form manually.'));
+    } finally {
+      setHelperBusy(false);
+    }
+  }
 
   return (
     <fieldset className="application-options request-device">
       <legend>Device {number}</legend>
-      <div className="form-row">
-        <label>Device name<input name={field('name')} maxLength={120} required /></label>
-        <label>Category<select name={field('category')} defaultValue="" required>
-          <option value="" disabled>Select a category</option>
-          {categories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        <label>Brand (optional)<input name={field('brand')} maxLength={80} /></label>
-        <label>Model (optional)<input name={field('model')} maxLength={80} /></label>
-        <label>Condition<select name={field('condition')} defaultValue="" required>
-          <option value="" disabled>Select a condition</option>
-          {Object.entries(conditions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        <label>Quantity<input name={field('quantity')} type="number" min={1} max={1000} defaultValue={1} required /></label>
-        <label>Estimated weight in kg (optional)
-          <input name={field('estimatedWeightKg')} type="number" min="0.001" max="99999.999" step="0.001" />
-          <span className="form-hint">Total estimated weight for this entry.</span>
-        </label>
+      <div className="device-helper">
+        <div className="device-helper-row">
+          <label>
+            Smart device helper (optional)
+            <input type="text" value={prompt} maxLength={300} disabled={helperBusy}
+              placeholder="e.g. old HP laptop with a swollen battery, or two cracked Redmi phones"
+              onChange={(event) => { setPrompt(event.target.value); setHelperError(''); }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  suggestDetails();
+                }
+              }} />
+          </label>
+          <button className="secondary-button" type="button" disabled={helperBusy} onClick={suggestDetails}>
+            <Sparkles size={16} aria-hidden="true" />
+            {helperBusy ? 'Suggesting…' : 'Suggest details'}
+          </button>
+        </div>
+        {helperError && <p className="form-error" role="alert">{helperError}</p>}
+        {suggestion && (
+          <>
+            <p className="device-helper-tip" role="status">
+              <strong>{suggestion.source === 'AI' ? 'AI tip' : 'Helper tip'}:</strong> {suggestion.tip} You can edit any suggested field below.
+            </p>
+            {suggestion.safetyNotes && (
+              <p className="device-helper-warning" role="alert">
+                <strong>Safety warning:</strong> {suggestion.safetyNotes}
+              </p>
+            )}
+            {!suggestion.accepted && (
+              <p className="device-helper-warning" role="alert">
+                Suggested category is <strong>{categoryLabels[suggestion.category] ?? suggestion.category}</strong>, which this center does not accept. Choose another center or pick an accepted category below.
+              </p>
+            )}
+          </>
+        )}
       </div>
-      <label>Description (optional)<textarea name={field('description')} rows={2} maxLength={500} /></label>
-      <label>Safety notes (optional)<textarea name={field('safetyNotes')} rows={2} maxLength={500} /></label>
+      <div key={fillKey} className="request-device">
+        <div className="form-row">
+          <label>Device name<input name={field('name')} maxLength={120} defaultValue={defaults.name ?? ''} required /></label>
+          <label>Category<select name={field('category')} defaultValue={defaults.category ?? ''} required>
+            <option value="" disabled>Select a category</option>
+            {categories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>Brand (optional)<input name={field('brand')} maxLength={80} defaultValue={defaults.brand ?? ''} /></label>
+          <label>Model (optional)<input name={field('model')} maxLength={80} defaultValue={defaults.model ?? ''} /></label>
+          <label>Condition<select name={field('condition')} defaultValue={defaults.condition ?? ''} required>
+            <option value="" disabled>Select a condition</option>
+            {Object.entries(conditions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>Quantity<input name={field('quantity')} type="number" min={1} max={1000} defaultValue={defaults.quantity ?? 1} required /></label>
+          <label>Estimated weight in kg (optional)
+            <input name={field('estimatedWeightKg')} type="number" min="0.001" max="99999.999" step="0.001" defaultValue={defaults.estimatedWeightKg ?? ''} />
+            <span className="form-hint">Total estimated weight for this entry.</span>
+          </label>
+        </div>
+        <label>Description (optional)<textarea name={field('description')} rows={2} maxLength={500} defaultValue={defaults.description ?? ''} /></label>
+        <label>Safety notes (optional)<textarea name={field('safetyNotes')} rows={2} maxLength={500} defaultValue={defaults.safetyNotes ?? ''} /></label>
+      </div>
       {canRemove && <button className="secondary-button" type="button" onClick={remove}>Remove device {number}</button>}
     </fieldset>
   );
